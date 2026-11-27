@@ -17,7 +17,10 @@ class SpielerPlus {
   }
 
   async start() {
-    this.browser = await chromium.launch({ headless: true });
+    // Auf dem Raspberry Pi den Chromium aus dem System nutzen (CHROMIUM_PATH=/usr/bin/chromium)
+    const opts = { headless: true };
+    if (process.env.CHROMIUM_PATH) opts.executablePath = process.env.CHROMIUM_PATH;
+    this.browser = await chromium.launch(opts);
     this.context = await this.browser.newContext({
       locale: 'de-DE',
       timezoneId: 'Europe/Berlin',
