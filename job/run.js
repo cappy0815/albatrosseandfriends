@@ -15,7 +15,9 @@
 //  DRY_RUN=1                 Testlauf: nichts in SpielerPlus ändern, keine Mails
 //  FORCE=1                   SpielerPlus auch außerhalb der Nachrückzeit lesen
 
-const admin = require('firebase-admin');
+const { initializeApp, cert, getApps } = require('firebase-admin/app');
+const { getFirestore, FieldValue, Timestamp } = require('firebase-admin/firestore');
+const { getAuth } = require('firebase-admin/auth');
 const T = require('./timeutil');
 const L = require('./logic');
 const { SpielerPlus } = require('./spielerplus');
@@ -41,18 +43,20 @@ function log(...a) {
 function initFirebase() {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
   if (!raw) throw new Error('Secret FIREBASE_SERVICE_ACCOUNT fehlt.');
-  admin.initializeApp({ credential: admin.credential.cert(JSON.parse(raw)) });
-  return admin.firestore();
+  let sa;
+  try { sa = JSON.parse(raw); } catch { throw new Error('Secret FIREBASE_SERVICE_ACCOUNT ist kein gültiges JSON (kompletten Dateiinhalt einfügen).'); }
+  initializeApp({ credential: cert(sa) });
+  return getFirestore();
 }
 
-const ts = (date) => admin.firestore.Timestamp.fromDate(date);
+const ts = (date) => Timestamp.fromDate(date);
 const naiveToUtc = (n) => {
   const x = new Date(n);
   return T.berlinToUtc(x.getUTCFullYear(), x.getUTCMonth() + 1, x.getUTCDate(), x.getUTCHours(), x.getUTCMinutes());
 };
 
 async function getEmail(uid) {
-  try { return (await admin.auth().getUser(uid)).email || null; } catch { return null; }
+  try { return (await getAuth().getUser(uid)).email || null; } catch { return null; }
 }
 
 // ---------------------------------------------------------------- Benutzer
@@ -65,11 +69,11 @@ async function processUserActions(db, regsAll) {
     if (DRY) continue;
     try {
       if (action === 'verify') {
-        await admin.auth().updateUser(uid, { emailVerified: true });
-        await doc.ref.update({ emailVerified: true, adminAction: admin.firestore.FieldValue.delete() });
+        await getAuth().updateUser(uid, { emailVerified: true });
+        await doc.ref.update({ emailVerified: true, adminAction: FieldValue.delete() });
       } else if (action === 'disable' || action === 'enable') {
-        await admin.auth().updateUser(uid, { disabled: action === 'disable' });
-        await doc.ref.update({ disabled: action === 'disable', adminAction: admin.firestore.FieldValue.delete() });
+        await getAuth().updateUser(uid, { disabled: action === 'disable' });
+        await doc.ref.update({ disabled: action === 'disable', adminAction: FieldValue.delete() });
       } else if (action === 'delete') {
         for (const r of regsAll.filter((x) => x.uid === uid)) {
           if (r.status === 'in') {
@@ -80,7 +84,7 @@ async function processUserActions(db, regsAll) {
             r.status = 'deleted';
           }
         }
-        await admin.auth().deleteUser(uid).catch((e) => { if (e.code !== 'auth/user-not-found') throw e; });
+        await getAuth().deleteUser(uid).catch((e) => { if (e.code !== 'auth/user-not-found') throw e; });
         await doc.ref.delete();
       }
     } catch (e) {
@@ -96,7 +100,7 @@ async function syncVerified(db) {
   const byId = new Map(docs.map((d) => [d.id, d]));
   let token;
   do {
-    const res = await admin.auth().listUsers(1000, token);
+    const res = await getAuth().listUsers(1000, token);
     for (const u of res.users) {
       const d = byId.get(u.uid);
       if (d && d.get('emailVerified') !== u.emailVerified) await d.ref.update({ emailVerified: u.emailVerified });
@@ -172,7 +176,7 @@ async function main() {
         active,
         zugesagt: ev.zugesagt, max: ev.max,
         fieldPlayers: settings.fieldPlayers,
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
       };
 
       const regs = regsAll.filter((r) => r.trainingId === ev.id && r.status !== 'deleted');
@@ -216,7 +220,7 @@ async function main() {
           if (!L.findGuest(part, name)) {
             log(`Training ${ev.id}: "${name}" wurde in SpielerPlus entfernt`);
             if (!DRY) {
-              await db.doc(`registrations/${r.id}`).update({ status: 'removed', removedAt: admin.firestore.FieldValue.serverTimestamp() });
+              await db.doc(`registrations/${r.id}`).update({ status: 'removed', removedAt: FieldValue.serverTimestamp() });
               await mail.entferntDurchTrainer(await getEmail(r.uid), r.name, termin).catch((e) => log(`  Mailfehler: ${e.message}`));
             }
             r.status = 'removed';
@@ -233,7 +237,7 @@ async function main() {
             const name = L.spName(r.name, settings.suffix);
             if (L.findGuest(part, name)) {
               // schon drin (z. B. nach abgebrochenem Lauf) -> nur Status setzen
-              if (!DRY) await db.doc(`registrations/${r.id}`).update({ status: 'in', spName: name, inAt: admin.firestore.FieldValue.serverTimestamp() });
+              if (!DRY) await db.doc(`registrations/${r.id}`).update({ status: 'in', spName: name, inAt: FieldValue.serverTimestamp() });
               continue;
             }
             log(`  -> trage "${name}" ein`);
@@ -241,7 +245,7 @@ async function main() {
             const res = await sp.addGuest(ev.id, name);
             part = res.part;
             if (!res.ok) { errors++; log('  -> Eintragen fehlgeschlagen, breche für dieses Training ab'); break; }
-            await db.doc(`registrations/${r.id}`).update({ status: 'in', spName: name, inAt: admin.firestore.FieldValue.serverTimestamp() });
+            await db.doc(`registrations/${r.id}`).update({ status: 'in', spName: name, inAt: FieldValue.serverTimestamp() });
             r.status = 'in';
             await mail.nachgerueckt(await getEmail(r.uid), r.name, termin).catch((e) => log(`  Mailfehler: ${e.message}`));
             occ = L.occupancy(part, settings.fieldPlayers);
@@ -251,7 +255,7 @@ async function main() {
         tDoc.zugesagt = part.zugesagt;
         tDoc.max = part.max;
         tDoc.occupancy = occ;
-        tDoc.detailAt = admin.firestore.FieldValue.serverTimestamp();
+        tDoc.detailAt = FieldValue.serverTimestamp();
         await db.doc(`trainings/${ev.id}`).set(tDoc, { merge: true });
       } catch (e) {
         errors++;
@@ -283,7 +287,7 @@ async function main() {
 async function saveStatus(db, ok, message) {
   try {
     await db.doc('meta/job').set({
-      lastRun: admin.firestore.FieldValue.serverTimestamp(),
+      lastRun: FieldValue.serverTimestamp(),
       ok, message, dryRun: DRY,
       log: logLines.slice(-60).join('\n'),
     });
@@ -292,6 +296,6 @@ async function saveStatus(db, ok, message) {
 
 main().catch(async (e) => {
   log(`ABBRUCH: ${e.message}`);
-  try { await saveStatus(admin.firestore(), false, e.message); } catch { /* egal */ }
+  try { if (getApps().length) await saveStatus(getFirestore(), false, e.message); } catch { /* egal */ }
   process.exit(1);
 });

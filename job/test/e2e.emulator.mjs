@@ -1,0 +1,43 @@
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { initializeApp } = require('firebase-admin/app');
+const { getFirestore, Timestamp, FieldValue } = require('firebase-admin/firestore');
+const { getAuth } = require('firebase-admin/auth');
+const { createMock } = require('./mockserver.js');
+
+const projectId = 'demo-af';
+initializeApp({ projectId });
+const db = getFirestore(); const auth = getAuth();
+const u1 = await auth.createUser({ email: 'gast@test.de', password: 'geheim1', emailVerified: true });
+const u2 = await auth.createUser({ email: 'weg@test.de', password: 'geheim1' });
+const u3 = await auth.createUser({ email: 'orga@test.de', password: 'geheim1' });
+await db.doc(`users/${u1.uid}`).set({ name: 'Max Muster', email: 'gast@test.de' });
+await db.doc(`users/${u2.uid}`).set({ name: 'Weg Damit', email: 'weg@test.de', adminAction: 'delete' });
+await db.doc(`users/${u3.uid}`).set({ name: 'Orga Konto', email: 'orga@test.de', adminAction: 'verify' });
+await db.doc('settings/main').set({ fieldPlayers: 20, fillDay: 5, fillTime: '00:00', memberCloseDay: 0, memberCloseTime: '20:00', suffix: '(A&F)' });
+// Training-Dokument vorab nötig? Nein – Meldung direkt anlegen
+await db.doc(`registrations/79849565_${u1.uid}`).set({ trainingId: '79849565', uid: u1.uid, name: 'Max Muster', status: 'waiting', createdAt: Timestamp.now() });
+
+const { server, state } = createMock();
+await new Promise((r) => server.listen(0, r));
+const sa = { type: 'service_account', project_id: projectId, private_key: fs.readFileSync(process.env.FAKE_PEM, 'utf8'), client_email: 'x@demo-af.iam.gserviceaccount.com' };
+const env = { ...process.env, FIREBASE_SERVICE_ACCOUNT: JSON.stringify(sa), SP_EMAIL: 'admin@test.de', SP_PASSWORD: 'geheim', SP_BASE: `http://127.0.0.1:${server.address().port}`, FORCE: '1', DRY_RUN: '0' };
+const code = await new Promise((res) => { const p = spawn('node', ['run.js'], { cwd: new URL('..', import.meta.url).pathname, env, stdio: 'inherit' }); p.on('exit', res); });
+server.close();
+const ok = (c, m) => { console.log(c ? '✓' : '✗', m); if (!c) process.exitCode = 1; };
+ok(code === 0, `Exitcode ${code}`);
+const meta = (await db.doc('meta/job').get()).data();
+ok(meta?.ok === true, `Status: ${meta?.message}`);
+const t = (await db.doc('trainings/79849565').get()).data();
+ok(t?.isNext === true && t?.occupancy, `Training gelesen, frei vorher→nachher: ${JSON.stringify(t?.occupancy)}`);
+const t2 = (await db.doc('trainings/79849567').get()).data();
+ok(t2 && t2.isNext === false && t2.active === false, 'Zweites Training: nicht aktiv, nicht "nächstes"');
+const r = (await db.doc(`registrations/79849565_${u1.uid}`).get()).data();
+ok(r?.status === 'in' && r?.spName === 'Max Muster (A&F)', `Meldung: ${r?.status}`);
+ok(state.guests.some((g) => g.name === 'Max Muster (A&F)'), 'Gast in (nachgebautem) SpielerPlus eingetragen');
+ok(!(await db.doc(`users/${u2.uid}`).get()).exists, 'Benutzer gelöscht (Firestore)');
+ok(await auth.getUser(u2.uid).then(() => false, () => true), 'Benutzer gelöscht (Auth)');
+ok((await auth.getUser(u3.uid)).emailVerified === true, 'E-Mail per Admin bestätigt');
+ok((await db.doc(`users/${u1.uid}`).get()).get('emailVerified') === true, 'Bestätigungsstatus synchronisiert');
