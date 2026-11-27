@@ -1,13 +1,10 @@
 name: Nachrücken (Automatik)
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'job/**'
-      - '.github/workflows/job.yml'
-  schedule:
-    - cron: '*/15 * * * *'   # alle 15 Minuten (UTC; der Job rechnet selbst in deutscher Zeit)
+  # Zeitplan pausiert: SpielerPlus (Cloudflare) blockiert GitHub-Server.
+  # Wieder einschalten, wenn der Job woanders läuft oder freigegeben ist.
+  # schedule:
+  #   - cron: '*/15 * * * *'
   workflow_dispatch:
     inputs:
       dry_run:
