@@ -21,7 +21,7 @@ in Anmeldereihenfolge automatisch auf freie Feldplätze in **SpielerPlus** nach 
 - Zusätzlich wird nie über die in SpielerPlus eingestellte Höchstzahl (z. B. 22) hinaus eingetragen.
 - Gäste werden als `Vorname Nachname (A&F)` eingetragen (Kürzel im Admin-Bereich änderbar).
 - Austragen auf der Seite → Gast wird in SpielerPlus gelöscht. Löscht ein Admin einen Gast in SpielerPlus, wird die Meldung auf der Seite als „entfernt“ markiert.
-- Außerhalb der Nachrückzeit liest der Job SpielerPlus nur einmal pro Stunde (Terminliste aktualisieren).
+- Außerhalb der Nachrückzeit liest der Job SpielerPlus alle 30 Minuten (nächstes Training mit freien Plätzen).
 
 ## Einrichtung
 

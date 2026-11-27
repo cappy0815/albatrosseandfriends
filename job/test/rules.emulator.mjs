@@ -45,6 +45,8 @@ await t('Fremdes Profil nicht lesbar', assertFails(getDoc(doc(gast, 'users/other
 await t('Admin liest Profile', assertSucceeds(getDoc(doc(boss, 'users/other'))));
 await t('Gast kann sich nicht selbst sperren-Aktion setzen', assertFails(updateDoc(doc(gast, 'users/gast'), { adminAction: 'enable' })));
 await t('Admin-Aktion ok', assertSucceeds(updateDoc(doc(boss, 'users/gast'), { adminAction: 'disable' })));
+await t('Admin: E-Mail bestätigen', assertSucceeds(updateDoc(doc(boss, 'users/other'), { adminAction: 'verify' })));
+await t('Unbekannte Aktion verboten', assertFails(updateDoc(doc(boss, 'users/other'), { adminAction: 'make-admin' })));
 await t('Name ändern ok', assertSucceeds(updateDoc(doc(other, 'users/other'), { name: 'Otto Neu' })));
 await t('Einstellungen Gast verboten', assertFails(setDoc(doc(gast, 'settings/main'), { fieldPlayers: 20 })));
 await t('Einstellungen Admin ok', assertSucceeds(setDoc(doc(boss, 'settings/main'), { fieldPlayers: 20, fillDay: 0, fillTime: '22:00', memberCloseDay: 0, memberCloseTime: '20:00', suffix: '(A&F)' })));

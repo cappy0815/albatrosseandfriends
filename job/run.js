@@ -57,14 +57,17 @@ async function getEmail(uid) {
 
 // ---------------------------------------------------------------- Benutzer
 async function processUserActions(db, regsAll) {
-  const snap = await db.collection('users').where('adminAction', 'in', ['disable', 'enable', 'delete']).get();
+  const snap = await db.collection('users').where('adminAction', 'in', ['disable', 'enable', 'delete', 'verify']).get();
   for (const doc of snap.docs) {
     const uid = doc.id;
     const action = doc.get('adminAction');
     log(`Benutzer ${uid}: ${action}`);
     if (DRY) continue;
     try {
-      if (action === 'disable' || action === 'enable') {
+      if (action === 'verify') {
+        await admin.auth().updateUser(uid, { emailVerified: true });
+        await doc.ref.update({ emailVerified: true, adminAction: admin.firestore.FieldValue.delete() });
+      } else if (action === 'disable' || action === 'enable') {
         await admin.auth().updateUser(uid, { disabled: action === 'disable' });
         await doc.ref.update({ disabled: action === 'disable', adminAction: admin.firestore.FieldValue.delete() });
       } else if (action === 'delete') {
@@ -86,6 +89,22 @@ async function processUserActions(db, regsAll) {
   }
 }
 
+/** E-Mail-Bestätigungsstatus aus Firebase Auth ins Profil übernehmen (für den Admin-Bereich). */
+async function syncVerified(db) {
+  if (DRY) return;
+  const docs = (await db.collection('users').get()).docs;
+  const byId = new Map(docs.map((d) => [d.id, d]));
+  let token;
+  do {
+    const res = await admin.auth().listUsers(1000, token);
+    for (const u of res.users) {
+      const d = byId.get(u.uid);
+      if (d && d.get('emailVerified') !== u.emailVerified) await d.ref.update({ emailVerified: u.emailVerified });
+    }
+    token = res.pageToken;
+  } while (token);
+}
+
 // ---------------------------------------------------------------- Haupt
 async function main() {
   const db = initFirebase();
@@ -100,6 +119,7 @@ async function main() {
   const regsAll = regSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
 
   await processUserActions(db, regsAll);
+  await syncVerified(db).catch((e) => log(`Bestätigungsstatus: ${e.message}`));
 
   // Muss SpielerPlus gelesen werden?
   const stored = (await db.collection('trainings').get()).docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -107,8 +127,9 @@ async function main() {
   const anyActive = stored.some((t) => t.fillOpenAt && t.startAt
     && t.fillOpenAt.toDate() <= now && now < t.startAt.toDate());
   const pendingCancel = regsAll.some((r) => r.status === 'cancel');
-  const hourly = new Date(nowN).getUTCMinutes() < 15;
-  if (!(FORCE || anyActive || pendingCancel || hourly || stored.length === 0)) {
+  // Außerhalb der Nachrückzeit alle 30 Minuten aktualisieren (freie Plätze anzeigen)
+  const halfHourly = new Date(nowN).getUTCMinutes() % 30 < 15;
+  if (!(FORCE || anyActive || pendingCancel || halfHourly || stored.length === 0)) {
     log('Nichts zu tun (keine Nachrückzeit, keine Austragungen).');
     await saveStatus(db, true, 'Nichts zu tun');
     return;
@@ -124,6 +145,7 @@ async function main() {
     const list = await sp.listTrainings();
     log(`${list.length} Trainings in SpielerPlus gefunden`);
     const seen = new Set();
+    let nextFound = false;
 
     for (const ev of list) {
       const dt = T.inferDate(ev.dayMonth, nowN);
@@ -155,7 +177,11 @@ async function main() {
 
       const regs = regsAll.filter((r) => r.trainingId === ev.id && r.status !== 'deleted');
       const cancels = regs.filter((r) => r.status === 'cancel');
-      const needDetail = active || cancels.length > 0;
+      // Das nächste Training immer genau lesen (freie Plätze auch vor der Freigabe anzeigen)
+      const isNext = !nextFound;
+      nextFound = true;
+      tDoc.isNext = isNext;
+      const needDetail = isNext || active || cancels.length > 0;
 
       if (!needDetail) {
         await db.doc(`trainings/${ev.id}`).set(tDoc, { merge: true });

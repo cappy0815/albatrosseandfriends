@@ -149,3 +149,4 @@ pre.log { background: var(--black); color: #e6e6e6; padding: 10px; border-radius
 
 [hidden] { display: none !important; }
 form > label:not(.check) { display: block; font-size: .85rem; font-weight: 600; margin-bottom: 4px; color: var(--grey-900); }
+.stat-note { width: 100%; font-size: .75rem; color: var(--grey-600); }

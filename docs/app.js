@@ -119,14 +119,6 @@ function waitingSorted(tid) {
 function myReg(tid) {
   return S.user ? S.regs.find((r) => r.trainingId === tid && r.uid === S.user.uid) : null;
 }
-function weekLabel(t) {
-  const d = new Date(ms(t.startAt));
-  const now = new Date();
-  const days = Math.floor((d - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
-  if (days < 7 - ((now.getDay() + 6) % 7)) return 'Diese Woche';
-  if (days < 14 - ((now.getDay() + 6) % 7)) return 'Nächste Woche';
-  return 'Später';
-}
 
 // ------------------------------------------------------------------ Render
 function render() {
@@ -142,7 +134,7 @@ function render() {
   else if (!S.user) html = viewAuth() + viewTermine();
   else if (!S.profile) html = viewCompleteProfile();
   else {
-    if (!S.user.emailVerified) html += viewVerifyBanner();
+    if (!S.user.emailVerified && !S.isAdmin) html += viewVerifyBanner();
     if (S.view === 'profil') html += viewProfil();
     else if (S.view === 'admin' && S.isAdmin) html += viewAdmin();
     else html += viewTermine();
@@ -230,14 +222,9 @@ function viewTermine() {
   const list = upcoming();
   const s = S.settings;
   let html = `<div class="banner info">Gäste rücken ab <b>${WT[s.fillDay]} ${esc(s.fillTime)} Uhr</b> in Anmeldereihenfolge auf freie Feldplätze nach. Meldeschluss für Mitglieder: ${WT[s.memberCloseDay]} ${esc(s.memberCloseTime)} Uhr.</div>`;
-  if (!list.length) return `${html}<p class="empty">Zurzeit sind keine Trainings eingetragen.</p>`;
-  let last = '';
-  for (const t of list) {
-    const lbl = weekLabel(t);
-    if (lbl !== last) { html += `<div class="section-label">${lbl}</div>`; last = lbl; }
-    html += eventCard(t);
-  }
-  return html;
+  if (!list.length) return `${html}<p class="empty">Zurzeit ist kein Training in SpielerPlus eingetragen.</p>`;
+  // Es geht immer nur um das nächste Training
+  return `${html}<div class="section-label">Nächstes Training</div>${eventCard(list[0])}`;
 }
 
 function eventCard(t) {
@@ -258,7 +245,7 @@ function eventCard(t) {
 
   const stats = [];
   if (t.zugesagt != null) stats.push(`<span class="stat">SpielerPlus <b>${t.zugesagt}/${t.max ?? '–'}</b></span>`);
-  if (t.active && occ) stats.push(`<span class="stat">Freie Feldplätze <b>${occ.free}</b> von ${fp}</span>`);
+  if (occ) stats.push(`<span class="stat">Freie Feldplätze <b>${occ.free}</b> von ${fp}</span>`);
   if (S.user) {
     stats.push(`<span class="stat">Gäste dabei <b>${ins.length}</b></span>`);
     stats.push(`<span class="stat">Warteliste <b>${waits.length}</b></span>`);
@@ -304,7 +291,7 @@ function eventCard(t) {
       <div><div class="lbl">Ende</div><div class="val">${esc(t.end || '–')}</div></div>
       <div><div class="lbl">Nachrücken ab</div><div class="val">${esc((t.fillOpenLabel || '').replace(/\.\s.*/, '.').replace(/^(\w+), /, '$1 '))}</div></div>
     </div>
-    <div class="event-stats">${stats.join('')}</div>
+    <div class="event-stats">${stats.join('')}${occ && t.detailAt ? `<span class="stat-note">Stand ${new Date(ms(t.detailAt)).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr${t.active ? '' : ` · für Gäste ab ${esc(t.fillOpenLabel || '')}`}</span>` : ''}</div>
     ${parts}
     <div class="event-action">${action}</div>
   </article>`;
@@ -386,14 +373,15 @@ function viewAdmin() {
         <div class="btns">${['waiting', 'in'].includes(r.status) ? `<button class="btn btn-small btn-danger" data-adel="${esc(r.id)}">Löschen</button>` : ''}${r.status === 'removed' ? `<button class="btn btn-small btn-ghost" data-arem="${esc(r.id)}">Entfernen</button>` : ''}</div></div>`).join('') : '<div class="hint">Keine Meldungen.</div>'}</div>`;
   }
   html += '</section><section class="card card-pad"><h2>Benutzer</h2><div class="alist">';
-  const pend = { disable: 'wird gesperrt …', enable: 'wird entsperrt …', delete: 'wird gelöscht …' };
-  html += S.users.map((u) => `<div class="arow"><div class="main"><b>${esc(u.name)}</b>${u.disabled ? ' <span class="chip removed">gesperrt</span>' : ''}<small>${esc(u.email)} · seit ${fmtTs(u.createdAt)}${u.adminAction ? ` · ${pend[u.adminAction]}` : ''}</small></div>
+  const pend = { disable: 'wird gesperrt …', enable: 'wird entsperrt …', delete: 'wird gelöscht …', verify: 'wird bestätigt …' };
+  html += S.users.map((u) => `<div class="arow"><div class="main"><b>${esc(u.name)}</b>${u.disabled ? ' <span class="chip removed">gesperrt</span>' : ''}<small>${esc(u.email)} · seit ${fmtTs(u.createdAt)} · ${u.emailVerified ? 'E-Mail bestätigt' : 'E-Mail nicht bestätigt'}${u.adminAction ? ` · ${pend[u.adminAction]}` : ''}</small></div>
     <div class="btns">
+      ${u.emailVerified ? '' : `<button class="btn btn-small btn-ghost" data-uact="verify" data-uid="${esc(u.id)}">E-Mail bestätigen</button>`}
       <button class="btn btn-small btn-ghost" data-ureset="${esc(u.email)}">Passwort-Reset</button>
       <button class="btn btn-small btn-ghost" data-uact="${u.disabled ? 'enable' : 'disable'}" data-uid="${esc(u.id)}">${u.disabled ? 'Entsperren' : 'Sperren'}</button>
       <button class="btn btn-small btn-danger" data-uact="delete" data-uid="${esc(u.id)}">Löschen</button>
     </div></div>`).join('') || '<div class="hint">Noch keine Benutzer.</div>';
-  html += '</div><p class="hint">Sperren und Löschen führt die Automatik beim nächsten Durchlauf aus. „Passwort-Reset“ schickt dem Gast einen Link, mit dem er selbst ein neues Passwort setzt.</p></section>';
+  html += '</div><p class="hint">Bestätigen, Sperren und Löschen führt die Automatik beim nächsten Durchlauf aus. „Passwort-Reset“ schickt dem Gast einen Link, mit dem er selbst ein neues Passwort setzt.</p></section>';
   return html;
 }
 
@@ -530,7 +518,7 @@ function bind() {
   document.querySelectorAll('[data-uact]').forEach((b) => b.addEventListener('click', () => {
     const u = S.users.find((x) => x.id === b.dataset.uid);
     const a = b.dataset.uact;
-    const txt = { disable: 'sperren', enable: 'entsperren', delete: 'mit allen Meldungen löschen' }[a];
+    const txt = { disable: 'sperren', enable: 'entsperren', delete: 'mit allen Meldungen löschen', verify: '– E-Mail-Adresse als bestätigt markieren' }[a];
     if (!u || !confirm(`${u.name} ${txt}?`)) return;
     run(() => updateDoc(doc(db, 'users', u.id), { adminAction: a }), 'Wird beim nächsten Durchlauf ausgeführt.');
   }));

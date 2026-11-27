@@ -13,4 +13,4 @@ export const firebaseConfig = {
 
 // Link zur Projektseite (Hilfe)
 export const LANDING_URL = 'https://cappy0815.github.io';
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';

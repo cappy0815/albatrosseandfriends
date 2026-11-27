@@ -55,7 +55,7 @@ service cloud.firestore {
       allow update: if signedIn() && (
           (request.auth.uid == uid && changedOnly(['name']) && validName(request.resource.data.name))
           || (isAdmin() && changedOnly(['adminAction'])
-              && request.resource.data.adminAction in ['disable', 'enable', 'delete'])
+              && request.resource.data.adminAction in ['disable', 'enable', 'delete', 'verify'])
         );
       allow delete: if signedIn() && request.auth.uid == uid;
     }
