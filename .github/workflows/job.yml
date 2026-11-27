@@ -1,0 +1,78 @@
+name: Nachrücken (Automatik)
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'   # alle 15 Minuten (UTC; der Job rechnet selbst in deutscher Zeit)
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Testlauf (nichts in SpielerPlus ändern, keine Mails)'
+        type: boolean
+        default: true
+      force:
+        description: 'SpielerPlus auf jeden Fall lesen'
+        type: boolean
+        default: true
+
+concurrency:
+  group: nachruecken
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write   # nur für das wöchentliche "Wachhalten" des Zeitplans
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: job
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: job/package-lock.json
+
+      - run: npm ci --omit=dev
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+
+      - run: npx playwright install --with-deps chromium
+
+      - name: Automatik ausführen
+        run: node run.js
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          SP_EMAIL: ${{ secrets.SP_EMAIL }}
+          SP_PASSWORD: ${{ secrets.SP_PASSWORD }}
+          SP_TEAM: ${{ secrets.SP_TEAM }}
+          MAIL_USER: ${{ secrets.MAIL_USER }}
+          MAIL_PASS: ${{ secrets.MAIL_PASS }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '0' }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force && '1' || '0' }}
+
+      - name: Screenshots bei Fehlern sichern
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: job/screenshots
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # GitHub schaltet Zeitpläne in öffentlichen Repos nach 60 Tagen ohne
+      # Aktivität ab. Einmal pro Woche (Montag ~03:00 UTC) wieder einschalten.
+      - name: Zeitplan wachhalten
+        if: github.event_name == 'schedule'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(date -u +%u%H)" = "103" ] && [ "$(date -u +%M)" -lt 15 ]; then
+            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/job.yml/enable" && echo "Zeitplan bestätigt"
+          fi

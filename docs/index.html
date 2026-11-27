@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>ALBATROSSE &amp; Friends</title>
+  <meta name="description" content="Gastspieler-Anmeldung für das Training der ALBATROSSE">
+  <meta name="theme-color" content="#111111">
+  <link rel="icon" href="favicon.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <img src="logo.png" alt="" class="topbar-logo">
+    <div class="topbar-title">
+      <span class="brand">ALBATROSSE</span><span class="amp">&amp; Friends</span>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs" hidden>
+    <a href="#termine" data-view="termine">Termine</a>
+    <a href="#profil" data-view="profil">Profil</a>
+    <a href="#admin" data-view="admin" id="tab-admin" hidden>Admin</a>
+    <a href="#hilfe" data-view="hilfe">Hilfe</a>
+  </nav>
+
+  <main id="app" aria-live="polite">
+    <p class="loading">Lade …</p>
+  </main>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <footer class="footer">
+    <a href="#hilfe">Hilfe</a> · <a href="datenschutz.html">Datenschutz</a> ·
+    <a href="https://cappy0815.github.io" target="_blank" rel="noopener">cappy0815.github.io</a>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

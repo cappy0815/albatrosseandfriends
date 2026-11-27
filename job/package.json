@@ -1,0 +1,20 @@
+{
+  "name": "albatrosseandfriends-job",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Automatik-Job: Gäste von der Warteliste in SpielerPlus nachrücken lassen",
+  "main": "run.js",
+  "scripts": {
+    "start": "node run.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "firebase-admin": "^14.5.1",
+    "nodemailer": "^10.6.1",
+    "playwright": "^1.65.1"
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.1"
+  }
+}

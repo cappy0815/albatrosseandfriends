@@ -1,0 +1,94 @@
+rules_version = '2';
+
+// ALBATROSSE & Friends – Sicherheitsregeln für Firestore
+// Der Automatik-Job arbeitet mit dem Dienstkonto und ist von diesen Regeln
+// nicht betroffen. Diese Regeln gelten nur für die Webseite.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    function verified() { return signedIn() && request.auth.token.email_verified == true; }
+    function changedOnly(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+    function validName(n) { return n is string && n.size() >= 3 && n.size() <= 40; }
+
+    // Einstellungen: alle lesen, nur Admins schreiben
+    match /settings/{id} {
+      allow read: if true;
+      allow write: if isAdmin()
+        && request.resource.data.fieldPlayers is int
+        && request.resource.data.fieldPlayers >= 0 && request.resource.data.fieldPlayers <= 60;
+    }
+
+    // Trainings: schreibt nur der Job
+    match /trainings/{id} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Job-Status: nur Admins
+    match /meta/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Admin-Liste: wird von Hand in der Firebase-Konsole gepflegt
+    match /admins/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // Benutzerprofile
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'email', 'createdAt', 'consentAt'])
+        && validName(request.resource.data.name)
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.consentAt == request.time;
+      allow update: if signedIn() && (
+          (request.auth.uid == uid && changedOnly(['name']) && validName(request.resource.data.name))
+          || (isAdmin() && changedOnly(['adminAction'])
+              && request.resource.data.adminAction in ['disable', 'enable', 'delete'])
+        );
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Meldungen: ID = <TrainingID>_<UID>
+    match /registrations/{rid} {
+      allow read: if signedIn();
+
+      allow create: if verified()
+        && rid == request.resource.data.trainingId + '_' + request.auth.uid
+        && request.resource.data.keys().hasOnly(['trainingId', 'uid', 'name', 'status', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'waiting'
+        && request.resource.data.createdAt == request.time
+        && exists(/databases/$(database)/documents/trainings/$(request.resource.data.trainingId))
+        && request.time < get(/databases/$(database)/documents/trainings/$(request.resource.data.trainingId)).data.startAt
+        && request.resource.data.name == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.name;
+
+      // Wartend oder "entfernt": löschen (Gast selbst oder Admin)
+      allow delete: if signedIn()
+        && (resource.data.uid == request.auth.uid || isAdmin())
+        && resource.data.status in ['waiting', 'removed'];
+
+      // Austragen, wenn schon eingetragen (der Job entfernt den Gast dann in SpielerPlus)
+      allow update: if signedIn()
+        && resource.data.status in ['waiting', 'in']
+        && request.resource.data.status == 'cancel'
+        && changedOnly(['status', 'cancelledBy', 'notify'])
+        && (
+          (resource.data.uid == request.auth.uid
+             && request.resource.data.cancelledBy == 'self' && request.resource.data.notify == false)
+          || (isAdmin() && request.resource.data.cancelledBy == 'admin' && request.resource.data.notify is bool)
+        );
+    }
+  }
+}
