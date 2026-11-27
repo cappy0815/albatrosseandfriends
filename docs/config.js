@@ -3,12 +3,12 @@
 // geschützt werden die Daten durch die Regeln in firestore.rules.
 // Eintragen aus: Firebase-Konsole > Projekteinstellungen > Allgemein > Meine Apps > Web-App > Konfiguration
 export const firebaseConfig = {
-  apiKey: 'HIER_EINTRAGEN',
-  authDomain: 'HIER_EINTRAGEN.firebaseapp.com',
-  projectId: 'HIER_EINTRAGEN',
-  storageBucket: 'HIER_EINTRAGEN.firebasestorage.app',
-  messagingSenderId: 'HIER_EINTRAGEN',
-  appId: 'HIER_EINTRAGEN',
+  apiKey: 'AIzaSyA4R33fBzWQwZuhvnOdoldJMw_xbYrXuVU',
+  authDomain: 'albatrosseandfriends.firebaseapp.com',
+  projectId: 'albatrosseandfriends',
+  storageBucket: 'albatrosseandfriends.firebasestorage.app',
+  messagingSenderId: '277869776762',
+  appId: '1:277869776762:web:1a39c596fb4ae1563850c3',
 };
 
 // Link zur Projektseite (Hilfe)
