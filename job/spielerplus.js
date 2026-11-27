@@ -77,6 +77,13 @@ class SpielerPlus {
     await this.dismissCookies();
     if (!/\/site\/login/.test(p.url())) return; // schon eingeloggt
     const email = p.locator('input[type="email"], input[name*="email" i]').first();
+    if (!(await email.isVisible({ timeout: 15000 }).catch(() => false))) {
+      // Diagnose: was zeigt die Seite stattdessen? (keine Zugangsdaten im Text)
+      await this.shot('login-seite');
+      const title = await p.title().catch(() => '');
+      const body = (await p.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300);
+      throw new Error(`Login-Formular nicht gefunden. URL: ${p.url()} | Titel: ${title} | Text: ${body}`);
+    }
     const pass = p.locator('input[type="password"]').first();
     await email.fill(this.email);
     await pass.fill(this.password);
