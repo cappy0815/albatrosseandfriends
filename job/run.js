@@ -22,6 +22,7 @@ const T = require('./timeutil');
 const L = require('./logic');
 const { SpielerPlus } = require('./spielerplus');
 const { createMailer } = require('./mail');
+const { runManual } = require('./manual');
 
 const DRY = process.env.DRY_RUN === '1';
 const FORCE = process.env.FORCE === '1';
@@ -31,6 +32,9 @@ const DEFAULTS = {
   memberCloseDay: 0, memberCloseTime: '20:00',
   fillDay: 0, fillTime: '22:00',
   suffix: '(A&F)',
+  // Modus: 'manual' = halbautomatisch (ohne SpielerPlus), 'auto' = SpielerPlus wird gesteuert
+  mode: 'manual',
+  trainingDay: 2, trainingStart: '22:30', trainingEnd: '23:30', trainingTitle: 'Albatrosse - Training',
 };
 
 const logLines = [];
@@ -125,8 +129,24 @@ async function main() {
   await processUserActions(db, regsAll);
   await syncVerified(db).catch((e) => log(`Bestätigungsstatus: ${e.message}`));
 
-  // Muss SpielerPlus gelesen werden?
   const stored = (await db.collection('trainings').get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+
+  if (settings.mode !== 'auto') {
+    const adminEmails = [];
+    for (const a of (await db.collection('admins').get()).docs) {
+      const e = await getEmail(a.id);
+      if (e) adminEmails.push(e);
+    }
+    log(`Halbautomatischer Modus (ohne SpielerPlus), ${adminEmails.length} Admin(s)`);
+    const errors = await runManual({
+      db, settings, regsAll, stored, nowN, mail, log, DRY, ts, naiveToUtc, getEmail, FieldValue, adminEmails,
+    });
+    await saveStatus(db, errors === 0, errors ? `${errors} Fehler – siehe Protokoll` : 'OK');
+    if (errors) process.exitCode = 1;
+    return;
+  }
+
+  // Vollautomatisch: Muss SpielerPlus gelesen werden?
   const now = new Date();
   const anyActive = stored.some((t) => t.fillOpenAt && t.startAt
     && t.fillOpenAt.toDate() <= now && now < t.startAt.toDate());

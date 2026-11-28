@@ -22,7 +22,13 @@ const reg = (o = {}) => ({ trainingId: 'T1', uid: 'gast', name: 'Gerd Gast', sta
 let n = 0; const t = async (name, p) => { await p; n++; console.log('✓', name); };
 
 await t('Trainings öffentlich lesbar', assertSucceeds(getDoc(doc(anon, 'trainings/T1'))));
-await t('Trainings nicht schreibbar', assertFails(setDoc(doc(boss, 'trainings/X'), { a: 1 })));
+await t('Trainings nicht anlegbar', assertFails(setDoc(doc(boss, 'trainings/X'), { a: 1 })));
+await t('Gast: Gastplätze verboten', assertFails(updateDoc(doc(gast, 'trainings/T1'), { guestSlots: 4 })));
+await t('Admin: Gastplätze setzen', assertSucceeds(updateDoc(doc(boss, 'trainings/T1'), { guestSlots: 4 })));
+await t('Admin: Ausfall setzen', assertSucceeds(updateDoc(doc(boss, 'trainings/T1'), { cancelled: true })));
+await t('Admin: andere Felder verboten', assertFails(updateDoc(doc(boss, 'trainings/T1'), { startAt: past })));
+await t('Admin: Gastplätze negativ verboten', assertFails(updateDoc(doc(boss, 'trainings/T1'), { guestSlots: -1 })));
+await env.withSecurityRulesDisabled(async (c) => updateDoc(doc(c.firestore(), 'trainings/T1'), { cancelled: false }));
 await t('Meldungen nur eingeloggt lesbar', assertFails(getDocs(collection(anon, 'registrations'))));
 await t('Meta nur Admin', assertFails(getDoc(doc(gast, 'meta/job'))));
 await t('Meta Admin ok', assertSucceeds(getDoc(doc(boss, 'meta/job'))));

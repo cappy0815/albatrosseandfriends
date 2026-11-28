@@ -15,7 +15,11 @@ in Anmeldereihenfolge automatisch auf freie Feldplätze in **SpielerPlus** nach 
 | Datenbank & Login | Google Firebase (Firestore + Authentication) | Konten, Meldungen, Einstellungen; Zugriff geregelt in `firestore.rules` |
 | Automatik | `job/` + `.github/workflows/job.yml` | läuft alle 15 Min. auf GitHub, steuert SpielerPlus per Browser (Playwright), verschickt Mails |
 
-### Regeln der Automatik
+### Betriebsarten (Admin → Einstellungen → Betrieb)
+- **Halbautomatisch (Standard):** ohne Zugriff auf SpielerPlus. Die Trainings werden aus Wochentag und Uhrzeit erzeugt. Der Admin trägt pro Training die Zahl der **Gastplätze** ein (oder markiert „fällt aus“). Ab dem Nachrück-Zeitpunkt rücken Gäste in Anmeldereihenfolge nach. Der Admin bekommt eine Mail, wen er in SpielerPlus ein- oder austragen soll.
+- **Vollautomatisch:** der Job steuert SpielerPlus selbst (Regeln unten). Achtung: Cloudflare blockiert SpielerPlus-Zugriffe von GitHub-Servern; dieser Modus braucht einen Rechner im Heimnetz (geplant: Proxmox-VM).
+
+### Regeln der Vollautomatik
 - Freie Feldplätze = *Feldspieler* (Standard 20) − zugesagte Mitglieder ohne Rolle „Torhüter“ − Gastspieler in SpielerPlus.
 - Gastspieler, deren Name **„Platzhalter“** enthält, zählen nicht (Torhüter-Dummys).
 - Zusätzlich wird nie über die in SpielerPlus eingestellte Höchstzahl (z. B. 22) hinaus eingetragen.

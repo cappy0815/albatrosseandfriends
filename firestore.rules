@@ -21,14 +21,19 @@ service cloud.firestore {
     match /settings/{id} {
       allow read: if true;
       allow write: if isAdmin()
+        && request.resource.data.get('mode', 'manual') in ['manual', 'auto']
         && request.resource.data.fieldPlayers is int
         && request.resource.data.fieldPlayers >= 0 && request.resource.data.fieldPlayers <= 60;
     }
 
-    // Trainings: schreibt nur der Job
+    // Trainings: legt der Job an; Admins dürfen Gastplätze und Ausfall setzen
     match /trainings/{id} {
       allow read: if true;
-      allow write: if false;
+      allow update: if isAdmin() && changedOnly(['guestSlots', 'cancelled'])
+        && (!('guestSlots' in request.resource.data) || request.resource.data.guestSlots == null
+            || (request.resource.data.guestSlots is int && request.resource.data.guestSlots >= 0 && request.resource.data.guestSlots <= 60))
+        && (!('cancelled' in request.resource.data) || request.resource.data.cancelled is bool);
+      allow create, delete: if false;
     }
 
     // Job-Status: nur Admins

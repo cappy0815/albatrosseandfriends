@@ -1,0 +1,124 @@
+// Halbautomatischer Modus: kein Zugriff auf SpielerPlus.
+// - Trainings werden aus den Einstellungen erzeugt (Wochentag + Uhrzeit)
+// - Der Admin trägt pro Training die Zahl der Gastplätze ein
+// - Ab dem Nachrück-Zeitpunkt rücken Gäste in Anmeldereihenfolge nach
+// - Der Admin bekommt eine Mail, wen er in SpielerPlus ein- oder austragen muss
+
+const T = require('./timeutil');
+const L = require('./logic');
+
+const DAY = T.DAY;
+
+/** Die nächsten `count` Trainingstermine nach jetzt (naive Berliner Zeit). */
+function nextTrainings(nowN, settings, count = 2) {
+  const st = T.parseHHMM(settings.trainingStart) || { h: 22, mi: 30 };
+  const out = [];
+  const today = new Date(nowN);
+  for (let k = 0; k < 7 * count + 7 && out.length < count; k++) {
+    const d = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + k));
+    if (d.getUTCDay() !== +settings.trainingDay) continue;
+    const startN = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), st.h, st.mi);
+    if (startN <= nowN) continue;
+    const iso = T.isoDate(startN);
+    out.push({ id: `m${iso.replace(/-/g, '')}`, startN, iso });
+  }
+  return out;
+}
+
+/** Freie Gastplätze im halbautomatischen Modus. */
+function manualFree(guestSlots, regs) {
+  const inCount = regs.filter((r) => r.status === 'in').length;
+  const slots = Number.isInteger(guestSlots) ? guestSlots : null;
+  return { guestSlots: slots, guestsIn: inCount, free: slots === null ? null : Math.max(0, slots - inCount) };
+}
+
+async function runManual(ctx) {
+  const { db, settings, regsAll, stored, nowN, mail, log, DRY, ts, naiveToUtc, getEmail, FieldValue, adminEmails } = ctx;
+  const list = nextTrainings(nowN, settings, 2);
+  const ids = new Set(list.map((t) => t.id));
+  const storedById = new Map(stored.map((t) => [t.id, t]));
+  let errors = 0;
+
+  for (const [i, t] of list.entries()) {
+    const old = storedById.get(t.id) || {};
+    const fillN = T.lastWeekdayTimeBefore(t.startN, +settings.fillDay, settings.fillTime);
+    const closeN = T.lastWeekdayTimeBefore(t.startN, +settings.memberCloseDay, settings.memberCloseTime);
+    const cancelled = old.cancelled === true;
+    const active = nowN >= fillN && !cancelled;
+    const wd = T.WOCHENTAGE[new Date(t.startN).getUTCDay()];
+    const [y, mo, d] = t.iso.split('-');
+    const termin = `${wd}, ${d}.${mo}.${y} um ${settings.trainingStart} Uhr`;
+    const regs = regsAll.filter((r) => r.trainingId === t.id && r.status !== 'deleted');
+    const todo = [];
+
+    // 1) Austragungen
+    for (const r of regs.filter((x) => x.status === 'cancel')) {
+      if (r.spName) todo.push(`AUSTRAGEN: ${r.spName}`);
+      if (r.cancelledBy === 'admin' && r.notify) {
+        await mail.ausgetragenDurchAdmin(await getEmail(r.uid), r.name, termin).catch((e) => log(`Mailfehler: ${e.message}`));
+      }
+      if (!DRY) await db.doc(`registrations/${r.id}`).delete();
+      r.status = 'deleted';
+      log(`Training ${t.iso}: ${r.name} ausgetragen`);
+    }
+
+    // 2) Nachrücken
+    let occ = manualFree(old.guestSlots, regs.filter((r) => r.status !== 'deleted'));
+    if (active && occ.guestSlots === null) log(`Training ${t.iso}: Gastplätze noch nicht eingetragen`);
+    if (active && occ.free > 0) {
+      for (const r of L.waitingInOrder(regs)) {
+        if (occ.free <= 0) break;
+        const name = L.spName(r.name, settings.suffix);
+        log(`Training ${t.iso}: ${name} rückt nach`);
+        if (!DRY) {
+          await db.doc(`registrations/${r.id}`).update({ status: 'in', spName: name, inAt: FieldValue.serverTimestamp() });
+          await mail.nachgerueckt(await getEmail(r.uid), r.name, termin).catch((e) => log(`Mailfehler: ${e.message}`));
+        }
+        r.status = 'in';
+        todo.push(`EINTRAGEN: ${name}`);
+        occ = manualFree(old.guestSlots, regs.filter((x) => x.status !== 'deleted'));
+      }
+    }
+
+    // 3) Admin informieren
+    if (todo.length && adminEmails.length) {
+      for (const to of adminEmails) {
+        await mail.adminTodo(to, termin, todo).catch((e) => { errors++; log(`Mailfehler Admin: ${e.message}`); });
+      }
+    }
+
+    const doc = {
+      mode: 'manual',
+      title: settings.trainingTitle || 'Training',
+      date: t.iso, weekday: wd,
+      start: settings.trainingStart, end: settings.trainingEnd,
+      startAt: ts(naiveToUtc(t.startN)),
+      fillOpenAt: ts(naiveToUtc(fillN)),
+      fillOpenLabel: T.fmtNaive(fillN),
+      memberCloseLabel: T.fmtNaive(closeN),
+      active, isNext: i === 0,
+      fieldPlayers: settings.fieldPlayers,
+      occupancy: occ,
+      zugesagt: FieldValue.delete(), max: FieldValue.delete(),
+      updatedAt: FieldValue.serverTimestamp(),
+    };
+    if (!DRY) await db.doc(`trainings/${t.id}`).set(doc, { merge: true });
+  }
+
+  // Aufräumen: vergangene Trainings und fremde Einträge ohne Meldungen
+  if (!DRY) {
+    const now = Date.now();
+    for (const s of stored) {
+      if (ids.has(s.id)) continue;
+      const regs = regsAll.filter((r) => r.trainingId === s.id);
+      const over = s.startAt && s.startAt.toMillis() < now - 6 * 3600 * 1000;
+      if (!over && regs.length) continue;
+      for (const r of regs) await db.doc(`registrations/${r.id}`).delete().catch(() => {});
+      await db.doc(`trainings/${s.id}`).delete();
+      log(`Training ${s.id} aufgeräumt`);
+    }
+  }
+  return errors;
+}
+
+module.exports = { runManual, nextTrainings, manualFree, DAY };

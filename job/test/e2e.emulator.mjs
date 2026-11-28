@@ -16,7 +16,7 @@ const u3 = await auth.createUser({ email: 'orga@test.de', password: 'geheim1' })
 await db.doc(`users/${u1.uid}`).set({ name: 'Max Muster', email: 'gast@test.de' });
 await db.doc(`users/${u2.uid}`).set({ name: 'Weg Damit', email: 'weg@test.de', adminAction: 'delete' });
 await db.doc(`users/${u3.uid}`).set({ name: 'Orga Konto', email: 'orga@test.de', adminAction: 'verify' });
-await db.doc('settings/main').set({ fieldPlayers: 20, fillDay: 5, fillTime: '00:00', memberCloseDay: 0, memberCloseTime: '20:00', suffix: '(A&F)' });
+await db.doc('settings/main').set({ mode: 'auto', fieldPlayers: 20, fillDay: new Date().getDay(), fillTime: '00:00', memberCloseDay: 0, memberCloseTime: '20:00', suffix: '(A&F)' });
 // Training-Dokument vorab nötig? Nein – Meldung direkt anlegen
 await db.doc(`registrations/79849565_${u1.uid}`).set({ trainingId: '79849565', uid: u1.uid, name: 'Max Muster', status: 'waiting', createdAt: Timestamp.now() });
 

@@ -17,7 +17,10 @@ auth.languageCode = 'de';
 const db = getFirestore(app);
 
 const WT = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
-const DEFAULTS = { fieldPlayers: 20, memberCloseDay: 0, memberCloseTime: '20:00', fillDay: 0, fillTime: '22:00', suffix: '(A&F)' };
+const DEFAULTS = {
+  fieldPlayers: 20, memberCloseDay: 0, memberCloseTime: '20:00', fillDay: 0, fillTime: '22:00', suffix: '(A&F)',
+  mode: 'manual', trainingDay: 2, trainingStart: '22:30', trainingEnd: '23:30',
+};
 
 const S = {
   user: null, profile: null, isAdmin: false, authReady: false,
@@ -237,7 +240,8 @@ function eventCard(t) {
   const fp = t.fieldPlayers ?? S.settings.fieldPlayers;
 
   let chip = '';
-  if (mine?.status === 'in') chip = '<span class="chip in">Du bist dabei</span>';
+  if (t.cancelled) chip = '<span class="chip removed">Fällt aus</span>';
+  else if (mine?.status === 'in') chip = '<span class="chip in">Du bist dabei</span>';
   else if (mine?.status === 'waiting') chip = `<span class="chip wait">Warteliste: Platz ${waits.findIndex((r) => r.uid === S.user.uid) + 1}</span>`;
   else if (mine?.status === 'cancel') chip = '<span class="chip cancel">Abmeldung läuft</span>';
   else if (mine?.status === 'removed') chip = '<span class="chip removed">Vom Trainerteam entfernt</span>';
@@ -245,14 +249,20 @@ function eventCard(t) {
 
   const stats = [];
   if (t.zugesagt != null) stats.push(`<span class="stat">SpielerPlus <b>${t.zugesagt}/${t.max ?? '–'}</b></span>`);
-  if (occ) stats.push(`<span class="stat">Freie Feldplätze <b>${occ.free}</b> von ${fp}</span>`);
+  if (t.mode === 'manual') {
+    stats.push(occ && occ.guestSlots != null
+      ? `<span class="stat">Gastplätze <b>${occ.guestSlots}</b> · frei <b>${occ.free}</b></span>`
+      : '<span class="stat">Gastplätze: <b>noch offen</b></span>');
+  } else if (occ) stats.push(`<span class="stat">Freie Feldplätze <b>${occ.free}</b> von ${fp}</span>`);
   if (S.user) {
     stats.push(`<span class="stat">Gäste dabei <b>${ins.length}</b></span>`);
     stats.push(`<span class="stat">Warteliste <b>${waits.length}</b></span>`);
   }
 
   let action = '';
-  if (!S.user) {
+  if (t.cancelled) {
+    action = '<div class="status"><b>Dieses Training fällt aus.</b></div>';
+  } else if (!S.user) {
     action = '<div class="status hint">Zum Eintragen bitte oben einloggen oder registrieren.</div>';
   } else if (!mine) {
     const can = S.user.emailVerified;
@@ -291,7 +301,7 @@ function eventCard(t) {
       <div><div class="lbl">Ende</div><div class="val">${esc(t.end || '–')}</div></div>
       <div><div class="lbl">Nachrücken ab</div><div class="val">${esc((t.fillOpenLabel || '').replace(/\.\s.*/, '.').replace(/^(\w+), /, '$1 '))}</div></div>
     </div>
-    <div class="event-stats">${stats.join('')}${occ && t.detailAt ? `<span class="stat-note">Stand ${new Date(ms(t.detailAt)).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr${t.active ? '' : ` · für Gäste ab ${esc(t.fillOpenLabel || '')}`}</span>` : ''}</div>
+    <div class="event-stats">${stats.join('')}${t.mode === 'manual' && !t.active && !t.cancelled ? `<span class="stat-note">Für Gäste ab ${esc(t.fillOpenLabel || '')}</span>` : ''}${occ && t.detailAt ? `<span class="stat-note">Stand ${new Date(ms(t.detailAt)).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr${t.active ? '' : ` · für Gäste ab ${esc(t.fillOpenLabel || '')}`}</span>` : ''}</div>
     ${parts}
     <div class="event-action">${action}</div>
   </article>`;
@@ -329,7 +339,7 @@ function viewHilfe() {
       <li>Trag dich bei den Trainings ein, bei denen du mitspielen möchtest. Du landest auf der Warteliste – wer sich zuerst einträgt, steht weiter vorne.</li>
       <li>Die Mitglieder können sich bis <b>${WT[s.memberCloseDay]} ${esc(s.memberCloseTime)} Uhr</b> melden. Ab <b>${WT[s.fillDay]} ${esc(s.fillTime)} Uhr</b> rücken Gäste in Reihenfolge der Warteliste auf die freien Feldplätze nach (insgesamt ${s.fieldPlayers} Feldspieler).</li>
       <li>Wird bis zum Training noch ein Platz frei, rückt automatisch der nächste Gast nach. Die Prüfung läuft alle 15 Minuten.</li>
-      <li>Rückst du nach, bekommst du eine E-Mail und stehst in der Teilnehmerliste bei SpielerPlus (mit dem Zusatz „${esc(s.suffix)}“).</li>
+      <li>Rückst du nach, bekommst du eine E-Mail und wirst in die Teilnehmerliste bei SpielerPlus eingetragen (mit dem Zusatz „${esc(s.suffix)}“).</li>
       <li>Kannst du doch nicht, trag dich bitte aus, damit der Nächste nachrücken kann.</li>
     </ol>
     <p>Torhüter werden nicht über diese Seite angemeldet.</p>
@@ -351,7 +361,13 @@ function viewAdmin() {
   <section class="card card-pad">
     <h2>Einstellungen</h2>
     <form id="f-settings" novalidate>
-      <div class="field"><label for="s-fp">Feldspieler pro Training (ohne Torhüter)</label><input id="s-fp" type="number" min="0" max="60" value="${esc(s.fieldPlayers)}"></div>
+      <div class="field"><label for="s-mode">Betrieb</label><select id="s-mode">
+        <option value="manual" ${s.mode !== 'auto' ? 'selected' : ''}>Halbautomatisch (ohne SpielerPlus)</option>
+        <option value="auto" ${s.mode === 'auto' ? 'selected' : ''}>Vollautomatisch (mit SpielerPlus)</option></select></div>
+      <label>Training (halbautomatisch)</label>
+      <div class="row2"><div class="field"><select id="s-td">${dayOpts(s.trainingDay)}</select></div><div class="field"><input id="s-ts" type="time" value="${esc(s.trainingStart)}"></div></div>
+      <div class="field"><label for="s-te">Trainingsende</label><input id="s-te" type="time" value="${esc(s.trainingEnd)}"></div>
+      <div class="field"><label for="s-fp">Feldspieler pro Training (ohne Torhüter, nur vollautomatisch)</label><input id="s-fp" type="number" min="0" max="60" value="${esc(s.fieldPlayers)}"></div>
       <label>Meldeschluss Mitglieder</label>
       <div class="row2"><div class="field"><select id="s-cd">${dayOpts(s.memberCloseDay)}</select></div><div class="field"><input id="s-ct" type="time" value="${esc(s.memberCloseTime)}"></div></div>
       <label>Gäste rücken nach ab</label>
@@ -368,8 +384,17 @@ function viewAdmin() {
   for (const t of list) {
     const regs = regsFor(t.id).sort((a, b) => ms(a.createdAt) - ms(b.createdAt));
     const st = { in: 'dabei', waiting: 'wartet', cancel: 'wird ausgetragen', removed: 'in SpielerPlus entfernt' };
-    html += `<h3>${esc(t.weekday)}. ${fmtDate(t.date).full} · ${regs.length} Meldung(en)${t.occupancy ? ` · frei: ${t.occupancy.free}${t.occupancy.cappedBySp ? ' (begrenzt durch SpielerPlus-Höchstzahl)' : ''}` : ''}</h3>
-      <div class="alist">${regs.length ? regs.map((r) => `<div class="arow"><div class="main">${esc(r.name)}<small>${st[r.status] || r.status} · ${fmtTs(r.createdAt)}</small></div>
+    html += `<h3>${esc(t.weekday)}. ${fmtDate(t.date).full} · ${regs.length} Meldung(en)${t.occupancy && t.occupancy.free != null ? ` · frei: ${t.occupancy.free}${t.occupancy.cappedBySp ? ' (begrenzt durch SpielerPlus-Höchstzahl)' : ''}` : ''}</h3>`;
+    if (t.mode === 'manual') {
+      const ins = regs.filter((r) => r.status === 'in');
+      html += `<div class="row2" style="align-items:end">
+        <div class="field"><label for="gs-${esc(t.id)}">Gastplätze für dieses Training</label><input id="gs-${esc(t.id)}" type="number" min="0" max="60" value="${t.guestSlots ?? ''}" placeholder="noch offen"></div>
+        <div class="field"><button class="btn btn-dark btn-block" data-gs="${esc(t.id)}">Speichern</button></div></div>
+        <label class="check"><input type="checkbox" data-cx="${esc(t.id)}" ${t.cancelled ? 'checked' : ''}> <span>Training fällt aus</span></label>
+        ${ins.length ? `<p class="hint">In SpielerPlus eintragen: <b>${ins.map((r) => esc(r.spName || r.name)).join(', ')}</b>
+          <button class="btn btn-small btn-ghost" data-copy="${esc(ins.map((r) => r.spName || r.name).join('\n'))}">Namen kopieren</button></p>` : ''}`;
+    }
+    html += `<div class="alist">${regs.length ? regs.map((r) => `<div class="arow"><div class="main">${esc(r.name)}<small>${st[r.status] || r.status} · ${fmtTs(r.createdAt)}</small></div>
         <div class="btns">${['waiting', 'in'].includes(r.status) ? `<button class="btn btn-small btn-danger" data-adel="${esc(r.id)}">Löschen</button>` : ''}${r.status === 'removed' ? `<button class="btn btn-small btn-ghost" data-arem="${esc(r.id)}">Entfernen</button>` : ''}</div></div>`).join('') : '<div class="hint">Keine Meldungen.</div>'}</div>`;
   }
   html += '</section><section class="card card-pad"><h2>Benutzer</h2><div class="alist">';
@@ -499,10 +524,25 @@ function bind() {
       memberCloseDay: +$('#s-cd').value, memberCloseTime: $('#s-ct').value || '20:00',
       fillDay: +$('#s-fd').value, fillTime: $('#s-ft').value || '22:00',
       suffix: $('#s-sfx').value.trim(),
+      mode: $('#s-mode').value === 'auto' ? 'auto' : 'manual',
+      trainingDay: +$('#s-td').value, trainingStart: $('#s-ts').value || '22:30', trainingEnd: $('#s-te').value || '23:30',
     };
     run(() => setDoc(doc(db, 'settings', 'main'), data), 'Einstellungen gespeichert');
   });
 
+  document.querySelectorAll('[data-gs]').forEach((b) => b.addEventListener('click', () => {
+    const id = b.dataset.gs;
+    const raw = document.getElementById(`gs-${id}`).value.trim();
+    const v = raw === '' ? null : parseInt(raw, 10);
+    if (v !== null && !(v >= 0 && v <= 60)) { toast('Gastplätze: Zahl zwischen 0 und 60.'); return; }
+    run(() => updateDoc(doc(db, 'trainings', id), { guestSlots: v }), 'Gastplätze gespeichert – gilt ab dem nächsten Durchlauf.');
+  }));
+  document.querySelectorAll('[data-cx]').forEach((c) => c.addEventListener('change', () => {
+    run(() => updateDoc(doc(db, 'trainings', c.dataset.cx), { cancelled: c.checked }), c.checked ? 'Training als ausgefallen markiert.' : 'Training findet statt.');
+  }));
+  document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => {
+    navigator.clipboard.writeText(b.dataset.copy).then(() => toast('Namen kopiert.'), () => toast('Kopieren nicht möglich.'));
+  }));
   document.querySelectorAll('[data-adel]').forEach((b) => b.addEventListener('click', () => {
     const r = S.regs.find((x) => x.id === b.dataset.adel);
     if (!r || !confirm(`Meldung von ${r.name} löschen?`)) return;

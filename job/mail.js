@@ -24,6 +24,9 @@ function createMailer({ user, pass, fromName = 'ALBATROSSE & Friends', dry = fal
 
   return {
     send,
+    adminTodo: (to, termin, lines) => send(to,
+      `SpielerPlus nachtragen: Training ${termin}`,
+      `Hallo,\n\nbitte in SpielerPlus beim Training am ${termin} nachtragen:\n\n${lines.map((l) => `• ${l}`).join('\n')}\n\n(„Gastspieler hinzufügen“ bzw. beim Gast auf „Löschen“)${footer}`),
     nachgerueckt: (to, name, termin) => send(to,
       `Du bist dabei: Training ${termin}`,
       `Hallo ${name},\n\ngute Nachrichten: Du bist für das Training am ${termin} von der Warteliste nachgerückt und stehst jetzt in der Teilnehmerliste.\n\nFalls du doch nicht kannst, trag dich bitte auf der Seite wieder aus, damit der nächste Gast nachrücken kann.${footer}`),
