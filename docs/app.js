@@ -283,7 +283,7 @@ function eventCard(t) {
   }
 
   const row = (r, extra = '') => `<div class="prow"><div class="avatar ${r.status === 'in' ? 'in' : ''} ${S.user && r.uid === S.user.uid ? 'me' : ''}">${esc(initials(r.name))}</div><div class="name">${esc(r.name)}</div>${extra}</div>`;
-  const parts = S.user ? `<details class="parts" data-key="p-${esc(t.id)}"><summary>Gäste anzeigen</summary><div class="plist">
+  const parts = S.user ? `<details class="parts" data-key="p-${esc(t.id)}" ${S.isAdmin ? 'open' : ''}><summary>Gäste anzeigen</summary><div class="plist">
       <h4><span>Dabei</span><span>${ins.length}</span></h4>
       ${ins.length ? ins.map((r) => row(r)).join('') : '<div class="hint">Noch keine Gäste nachgerückt.</div>'}
       <h4><span>Warteliste</span><span>${waits.length}</span></h4>
@@ -353,12 +353,12 @@ function viewAdmin() {
   const s = S.settings;
   const m = S.meta;
   const dayOpts = (sel) => WT.map((w, i) => `<option value="${i}" ${+sel === i ? 'selected' : ''}>${w}</option>`).join('');
-  let html = `<section class="card card-pad">
+  const statusHtml = `<section class="card card-pad">
     <h2>Automatik</h2>
     ${m ? `<p>Letzter Lauf: <b>${fmtTs(m.lastRun)}</b> – <span class="${m.ok ? 'ok' : 'bad'}">${esc(m.message || '')}</span>${m.dryRun ? ' (Testlauf)' : ''}</p>
       <details class="parts" data-key="log"><summary>Protokoll</summary><pre class="log">${esc(m.log || '')}</pre></details>` : '<p class="hint">Noch kein Lauf.</p>'}
-  </section>
-  <section class="card card-pad">
+  </section>`;
+  const settingsHtml = `<section class="card card-pad">
     <h2>Einstellungen</h2>
     <form id="f-settings" novalidate>
       <div class="field"><label for="s-mode">Betrieb</label><select id="s-mode">
@@ -376,8 +376,8 @@ function viewAdmin() {
       <p class="hint">Änderungen gelten ab dem nächsten Durchlauf (max. 15 Min.).</p>
       <button class="btn btn-dark" type="submit">Speichern</button>
     </form>
-  </section>
-  <section class="card card-pad"><h2>Meldungen</h2>
+  </section>`;
+  let html = `<section class="card card-pad"><h2>Meldungen</h2>
     <label class="check"><input id="a-notify" type="checkbox" checked> <span>Gast beim Löschen per Mail informieren</span></label>`;
   const list = upcoming();
   if (!list.length) html += '<p class="hint">Keine Trainings.</p>';
@@ -394,7 +394,9 @@ function viewAdmin() {
         ${ins.length ? `<p class="hint">In SpielerPlus eintragen: <b>${ins.map((r) => esc(r.spName || r.name)).join(', ')}</b>
           <button class="btn btn-small btn-ghost" data-copy="${esc(ins.map((r) => r.spName || r.name).join('\n'))}">Namen kopieren</button></p>` : ''}`;
     }
-    html += `<div class="alist">${regs.length ? regs.map((r) => `<div class="arow"><div class="main">${esc(r.name)}<small>${st[r.status] || r.status} · ${fmtTs(r.createdAt)}</small></div>
+    const emailOf = (uid) => S.users.find((u) => u.id === uid)?.email || '';
+    const waitPos = (r) => waitingSorted(t.id).findIndex((x) => x.id === r.id) + 1;
+    html += `<div class="alist">${regs.length ? regs.map((r) => `<div class="arow"><div class="main"><b>${esc(r.name)}</b> · ${r.status === 'waiting' ? `Warteliste Platz ${waitPos(r)}` : (st[r.status] || r.status)}<small>${esc(emailOf(r.uid))} · eingetragen ${fmtTs(r.createdAt)}</small></div>
         <div class="btns">${['waiting', 'in'].includes(r.status) ? `<button class="btn btn-small btn-danger" data-adel="${esc(r.id)}">Löschen</button>` : ''}${r.status === 'removed' ? `<button class="btn btn-small btn-ghost" data-arem="${esc(r.id)}">Entfernen</button>` : ''}</div></div>`).join('') : '<div class="hint">Keine Meldungen.</div>'}</div>`;
   }
   html += '</section><section class="card card-pad"><h2>Benutzer</h2><div class="alist">';
@@ -407,7 +409,8 @@ function viewAdmin() {
       <button class="btn btn-small btn-danger" data-uact="delete" data-uid="${esc(u.id)}">Löschen</button>
     </div></div>`).join('') || '<div class="hint">Noch keine Benutzer.</div>';
   html += '</div><p class="hint">Bestätigen, Sperren und Löschen führt die Automatik beim nächsten Durchlauf aus. „Passwort-Reset“ schickt dem Gast einen Link, mit dem er selbst ein neues Passwort setzt.</p></section>';
-  return html;
+  // Reihenfolge: Meldungen, Benutzer, Automatik-Status, Einstellungen
+  return html + statusHtml + settingsHtml;
 }
 
 // ------------------------------------------------------------------ Aktionen
