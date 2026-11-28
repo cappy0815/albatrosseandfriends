@@ -1,5 +1,5 @@
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, Timestamp, collection, getDocs } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, Timestamp, collection, getDocs, query, where } from 'firebase/firestore';
 import fs from 'fs';
 const env = await initializeTestEnvironment({ projectId: 'demo-af', firestore: { rules: fs.readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: 8085 } });
 const future = Timestamp.fromMillis(Date.now() + 86400e3), past = Timestamp.fromMillis(Date.now() - 3600e3);
@@ -30,6 +30,10 @@ await t('Admin: andere Felder verboten', assertFails(updateDoc(doc(boss, 'traini
 await t('Admin: Gastplätze negativ verboten', assertFails(updateDoc(doc(boss, 'trainings/T1'), { guestSlots: -1 })));
 await env.withSecurityRulesDisabled(async (c) => updateDoc(doc(c.firestore(), 'trainings/T1'), { cancelled: false }));
 await t('Meldungen nur eingeloggt lesbar', assertFails(getDocs(collection(anon, 'registrations'))));
+await t('Gast: fremde Meldung nicht lesbar', assertFails(getDoc(doc(gast, 'registrations/T1_other'))));
+await t('Gast: alle Meldungen nicht lesbar', assertFails(getDocs(collection(gast, 'registrations'))));
+await t('Gast: eigene Meldungen per Abfrage lesbar', assertSucceeds(getDocs(query(collection(gast, 'registrations'), where('uid', '==', 'gast')))));
+await t('Admin: alle Meldungen lesbar', assertSucceeds(getDocs(collection(boss, 'registrations'))));
 await t('Meta nur Admin', assertFails(getDoc(doc(gast, 'meta/job'))));
 await t('Meta Admin ok', assertSucceeds(getDoc(doc(boss, 'meta/job'))));
 await t('Unbestätigt: kein Eintragen', assertFails(setDoc(doc(unver, 'registrations/T1_gast'), reg())));

@@ -34,6 +34,8 @@ ok(await st(c) === 'waiting', 'Carl wartet');
 ok(!(await db.doc(`registrations/${tid}_${d}`).get()).exists, 'Dora ausgetragen und gelöscht');
 const occ = (await db.doc(`trainings/${tid}`).get()).get('occupancy');
 ok(occ.guestSlots === 2 && occ.free === 0 && occ.guestsIn === 2, `Belegung ${JSON.stringify(occ)}`);
+const td = (await db.doc(`trainings/${tid}`).get()).data();
+ok(JSON.stringify(td.queue) === JSON.stringify([c]) && td.inCount === 2 && td.waitingCount === 1, `Anonyme Warteliste: ${JSON.stringify({ q: td.queue?.length, in: td.inCount, w: td.waitingCount })}`);
 await db.doc(`trainings/${tid}`).update({ guestSlots: 3 });
 ok(await run() === 0, 'Lauf 3 (Platz mehr)');
 ok(await st(c) === 'in', 'Carl rückt nach, nachdem ein Platz dazukam');

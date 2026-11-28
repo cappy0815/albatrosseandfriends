@@ -54,4 +54,14 @@ function waitingInOrder(regs) {
     .sort((a, b) => ms(a.createdAt) - ms(b.createdAt) || String(a.uid).localeCompare(String(b.uid)));
 }
 
-module.exports = { norm, spName, isPlaceholder, occupancy, findGuest, waitingInOrder };
+/** Öffentliche Kennzahlen der Warteliste (ohne Namen): Reihenfolge nur als UIDs. */
+function queueInfo(regs) {
+  const live = regs.filter((r) => r.status !== 'deleted');
+  return {
+    queue: waitingInOrder(live).map((r) => r.uid),
+    inCount: live.filter((r) => r.status === 'in').length,
+    waitingCount: live.filter((r) => r.status === 'waiting').length,
+  };
+}
+
+module.exports = { norm, spName, isPlaceholder, occupancy, findGuest, waitingInOrder, queueInfo };

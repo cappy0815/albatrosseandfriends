@@ -99,6 +99,7 @@ async function runManual(ctx) {
       active, isNext: i === 0,
       fieldPlayers: settings.fieldPlayers,
       occupancy: occ,
+      ...L.queueInfo(regs),
       zugesagt: FieldValue.delete(), max: FieldValue.delete(),
       updatedAt: FieldValue.serverTimestamp(),
     };

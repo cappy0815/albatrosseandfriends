@@ -208,6 +208,7 @@ async function main() {
       const needDetail = isNext || active || cancels.length > 0;
 
       if (!needDetail) {
+        Object.assign(tDoc, L.queueInfo(regs));
         await db.doc(`trainings/${ev.id}`).set(tDoc, { merge: true });
         continue;
       }
@@ -275,6 +276,7 @@ async function main() {
         tDoc.zugesagt = part.zugesagt;
         tDoc.max = part.max;
         tDoc.occupancy = occ;
+        Object.assign(tDoc, L.queueInfo(regs));
         tDoc.detailAt = FieldValue.serverTimestamp();
         await db.doc(`trainings/${ev.id}`).set(tDoc, { merge: true });
       } catch (e) {

@@ -7,7 +7,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import {
   getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot,
-  query, orderBy, serverTimestamp,
+  query, orderBy, where, serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import { firebaseConfig, LANDING_URL, VERSION } from './config.js';
 
@@ -79,7 +79,9 @@ function subscribeSignedIn() {
   unsub.regs?.(); unsub.users?.(); unsub.meta?.();
   unsub.regs = unsub.users = unsub.meta = null;
   if (!S.user) { S.regs = []; S.users = []; S.meta = null; return; }
-  unsub.regs = onSnapshot(collection(db, 'registrations'), (snap) => {
+  // Gäste lesen nur ihre eigenen Meldungen, Admins alle
+  const regQuery = S.isAdmin ? collection(db, 'registrations') : query(collection(db, 'registrations'), where('uid', '==', S.user.uid));
+  unsub.regs = onSnapshot(regQuery, (snap) => {
     S.regs = snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
     render();
   }, (e) => console.error(e));
@@ -237,12 +239,17 @@ function eventCard(t) {
   const waits = waitingSorted(t.id);
   const mine = myReg(t.id);
   const occ = t.occupancy;
+  // Zahlen für Gäste aus dem Training (ohne Namen), für Admins aus den Meldungen
+  const inCount = S.isAdmin ? ins.length : (t.inCount ?? 0);
+  const waitCount = S.isAdmin ? waits.length : (t.waitingCount ?? 0);
+  const myPos = !S.user ? 0 : (S.isAdmin ? waits.findIndex((r) => r.uid === S.user.uid) + 1 : (t.queue || []).indexOf(S.user.uid) + 1);
+  const posText = myPos > 0 ? `Platz ${myPos}` : 'Platz wird ermittelt';
   const fp = t.fieldPlayers ?? S.settings.fieldPlayers;
 
   let chip = '';
   if (t.cancelled) chip = '<span class="chip removed">Fällt aus</span>';
   else if (mine?.status === 'in') chip = '<span class="chip in">Du bist dabei</span>';
-  else if (mine?.status === 'waiting') chip = `<span class="chip wait">Warteliste: Platz ${waits.findIndex((r) => r.uid === S.user.uid) + 1}</span>`;
+  else if (mine?.status === 'waiting') chip = `<span class="chip wait">Warteliste: ${posText}</span>`;
   else if (mine?.status === 'cancel') chip = '<span class="chip cancel">Abmeldung läuft</span>';
   else if (mine?.status === 'removed') chip = '<span class="chip removed">Vom Trainerteam entfernt</span>';
   else if (t.active) chip = '<span class="chip active">Nachrücken läuft</span>';
@@ -255,8 +262,8 @@ function eventCard(t) {
       : '<span class="stat">Gastplätze: <b>noch offen</b></span>');
   } else if (occ) stats.push(`<span class="stat">Freie Feldplätze <b>${occ.free}</b> von ${fp}</span>`);
   if (S.user) {
-    stats.push(`<span class="stat">Gäste dabei <b>${ins.length}</b></span>`);
-    stats.push(`<span class="stat">Warteliste <b>${waits.length}</b></span>`);
+    stats.push(`<span class="stat">Gäste dabei <b>${inCount}</b></span>`);
+    stats.push(`<span class="stat">Warteliste <b>${waitCount}</b></span>`);
   }
 
   let action = '';
@@ -269,8 +276,7 @@ function eventCard(t) {
     action = `<div class="status">${t.active ? 'Freie Plätze werden sofort beim nächsten Durchlauf vergeben (alle 15 Min.).' : `Nachrücken ab ${esc(t.fillOpenLabel || '')}`}</div>
       <button class="btn btn-primary" data-join="${esc(t.id)}" ${can ? '' : 'disabled title="Erst E-Mail bestätigen"'}><span class="thumb">👍</span>Eintragen</button>`;
   } else if (mine.status === 'waiting') {
-    const pos = waits.findIndex((r) => r.uid === S.user.uid) + 1;
-    action = `<div class="status">Du stehst auf <b>Platz ${pos}</b> der Warteliste.</div>
+    action = `<div class="status">${myPos > 0 ? `Du stehst auf <b>Platz ${myPos}</b> der Warteliste${myPos > 1 ? ` – vor dir ${myPos - 1 === 1 ? 'ist 1 Gast' : `sind ${myPos - 1} Gäste`}` : ''}.` : 'Du stehst auf der Warteliste. Deinen Platz siehst du in wenigen Minuten.'}</div>
       <button class="btn btn-danger" data-leave="${esc(t.id)}">Austragen</button>`;
   } else if (mine.status === 'in') {
     action = `<div class="status"><b>Du stehst in der Teilnehmerliste.</b> Wenn du nicht kannst, trag dich bitte aus.</div>
@@ -283,7 +289,7 @@ function eventCard(t) {
   }
 
   const row = (r, extra = '') => `<div class="prow"><div class="avatar ${r.status === 'in' ? 'in' : ''} ${S.user && r.uid === S.user.uid ? 'me' : ''}">${esc(initials(r.name))}</div><div class="name">${esc(r.name)}</div>${extra}</div>`;
-  const parts = S.user ? `<details class="parts" data-key="p-${esc(t.id)}" ${S.isAdmin ? 'open' : ''}><summary>Gäste anzeigen</summary><div class="plist">
+  const parts = S.isAdmin ? `<details class="parts" data-key="p-${esc(t.id)}" ${S.isAdmin ? 'open' : ''}><summary>Gäste anzeigen</summary><div class="plist">
       <h4><span>Dabei</span><span>${ins.length}</span></h4>
       ${ins.length ? ins.map((r) => row(r)).join('') : '<div class="hint">Noch keine Gäste nachgerückt.</div>'}
       <h4><span>Warteliste</span><span>${waits.length}</span></h4>

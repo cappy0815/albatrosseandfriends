@@ -67,7 +67,8 @@ service cloud.firestore {
 
     // Meldungen: ID = <TrainingID>_<UID>
     match /registrations/{rid} {
-      allow read: if signedIn();
+      // Gäste sehen nur ihre eigene Meldung; Reihenfolge/Anzahl stehen ohne Namen im Training
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
 
       allow create: if verified()
         && rid == request.resource.data.trainingId + '_' + request.auth.uid
