@@ -312,7 +312,7 @@ function eventCard(t) {
     <div class="event-times">
       <div><div class="lbl">Beginn</div><div class="val">${esc(t.start || '–')}</div></div>
       <div><div class="lbl">Ende</div><div class="val">${esc(t.end || '–')}</div></div>
-      <div><div class="lbl">Nachrücken ab</div><div class="val">${t.fillOpenLabel ? esc(t.fillOpenLabel.replace(/\.\s.*/, '.').replace(/^(\w+), /, '$1 ')) : 'offen'}</div></div>
+      <div><div class="lbl">Nachrücken ab</div><div class="val">${t.fillOpenLabel ? esc(t.fillOpenLabel.replace(/\s*Uhr$/, '').replace(/^(\w+), /, '$1 ')) : 'offen'}</div></div>
     </div>
     <div class="event-stats">${stats.join('')}${occ && t.detailAt ? `<span class="stat-note">Stand ${new Date(ms(t.detailAt)).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr</span>` : ''}</div>
     ${parts}
