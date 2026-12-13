@@ -521,6 +521,12 @@ function bind() {
   document.querySelectorAll('[data-join]').forEach((b) => b.addEventListener('click', () => {
     const tid = b.dataset.join;
     run(async () => {
+      // Anmeldedaten auffrischen: Nach einer Bestätigung (Link oder durch den Admin) kennt der
+      // gespeicherte Login die bestätigte E-Mail sonst erst nach bis zu einer Stunde.
+      await S.user.reload();
+      await S.user.getIdToken(true);
+      if (!auth.currentUser.emailVerified) throw new Error('Deine E-Mail-Adresse ist noch nicht bestätigt. Bitte den Link aus der Bestätigungsmail öffnen oder beim Trainerteam melden.');
+      if (!S.profile || !S.profile.name) throw new Error('Dein Profil fehlt. Bitte einmal aus- und wieder einloggen.');
       await setDoc(doc(db, 'registrations', `${tid}_${S.user.uid}`), {
         trainingId: tid, uid: S.user.uid, name: S.profile.name, status: 'waiting', createdAt: serverTimestamp(),
       });
