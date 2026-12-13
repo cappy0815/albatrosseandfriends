@@ -24,7 +24,7 @@ import time
 import urllib.parse
 import urllib.request
 
-VERSION = "0.2"
+VERSION = "0.3"
 TEAM_ID = os.environ.get("SP_TEAM_ID", "172961")  # ALBATROSSE Neuss
 BASE = os.environ.get("SP_BASE", "https://www.spielerplus.de")
 SECRETS = os.environ.get("SP_SECRETS", "/config/secrets.yaml")
@@ -122,8 +122,47 @@ def login(c, email, password):
     if "/site/login" in path:
         raise SPError("Anmeldung abgelehnt (Zugangsdaten prüfen)")
     if "select-team" in path:
-        raise SPError("Teamauswahl nötig – noch nicht eingebaut")
+        select_team(c, url, page)
+        return "angemeldet, Team gewählt"
     return "angemeldet"
+
+
+def select_team(c, url, page):
+    """Auf der Seite select-team das Team TEAM_ID wählen (Link, data-Attribut oder Formular)."""
+    # 1) Links / data-Attribute, die die Team-ID enthalten
+    for m in re.finditer(r'(?:href|data-href|data-url)\s*=\s*"([^"]*)"', page, re.I):
+        target = html.unescape(m.group(1))
+        if re.search(r"(?<!\d)" + TEAM_ID + r"(?!\d)", target) and not target.startswith(("javascript:", "#")):
+            _, u2, _ = c.req(urllib.parse.urljoin(url, target), referer=url)
+            if "select-team" in urllib.parse.urlparse(u2).path:
+                raise SPError("Teamauswahl über Link hat nicht geklappt")
+            return
+    # 2) Formular mit der Team-ID (verstecktes Feld oder Knopf)
+    for fm in re.finditer(r"<form\b[^>]*>.*?</form>", page, re.S | re.I):
+        form = fm.group(0)
+        if not re.search(r"(?<!\d)" + TEAM_ID + r"(?!\d)", form):
+            continue
+        ftag = re.match(r"<form\b[^>]*>", form, re.I).group(0)
+        action = attr(ftag, "action") or url
+        data = {}
+        for inp in re.findall(r"<input\b[^>]*>", form, re.I):
+            n = attr(inp, "name")
+            if n and (attr(inp, "type") or "text").lower() in ("hidden", "text"):
+                data[n] = attr(inp, "value") or ""
+        for b in re.findall(r"<button\b[^>]*>", form, re.I):
+            if TEAM_ID in b and attr(b, "name"):
+                data[attr(b, "name")] = attr(b, "value") or ""
+        _, u2, _ = c.req(urllib.parse.urljoin(url, action), data, referer=url)
+        if "select-team" in urllib.parse.urlparse(u2).path:
+            raise SPError("Teamauswahl über Formular hat nicht geklappt")
+        return
+    # 3) Nichts gefunden: Aufbau der Seite melden (nur Pfade/Knöpfe, keine Zugangsdaten)
+    links = sorted({urllib.parse.urlparse(html.unescape(h)).path + ("?" + urllib.parse.urlparse(html.unescape(h)).query if urllib.parse.urlparse(html.unescape(h)).query else "")
+                    for h in re.findall(r'href\s*=\s*"([^"#]+)"', page)})[:25]
+    onclicks = [text(o)[:80] for o in re.findall(r'onclick\s*=\s*"([^"]*)"', page)][:10]
+    forms = [attr(f, "action") for f in re.findall(r"<form\b[^>]*>", page, re.I)][:5]
+    raise SPError("Team " + TEAM_ID + " auf der Teamauswahl nicht gefunden. Links: " + ", ".join(links)
+                  + " | onclick: " + " ; ".join(onclicks) + " | Formulare: " + ", ".join(str(f) for f in forms))
 
 
 def text(s):
