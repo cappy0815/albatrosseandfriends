@@ -395,7 +395,7 @@ function viewAdmin() {
       const ins = regs.filter((r) => r.status === 'in');
       html += `<div class="row2" style="align-items:end">
         <div class="field"><label for="gs-${esc(t.id)}">Gastplätze für diesen Termin</label><input id="gs-${esc(t.id)}" type="number" min="0" max="60" value="${t.guestSlots ?? ''}" placeholder="noch offen"></div>
-        <div class="field"><label for="fa-${esc(t.id)}">Gäste rücken nach ab${t.kind === 'extra' ? '' : ' (leer = Standard)'}</label><input id="fa-${esc(t.id)}" type="datetime-local" value="${esc(t.fillAt || '')}"></div></div>
+        <div class="field"><label for="fa-${esc(t.id)}">Gäste rücken nach ab${t.fillAt ? ' (eigener Wert)' : (t.fillDefault ? ' (Standard)' : '')}</label><input id="fa-${esc(t.id)}" type="datetime-local" value="${esc(t.fillAt || t.fillDefault || '')}"></div></div>
         <button class="btn btn-dark btn-block" data-gs="${esc(t.id)}">Speichern</button>
         ${t.kind === 'extra' && !t.fillAt ? '<p class="hint">Zusatztermin: Gäste rücken erst nach, wenn du hier einen Zeitpunkt einträgst.</p>' : ''}
         <label class="check"><input type="checkbox" data-cx="${esc(t.id)}" ${t.cancelled ? 'checked' : ''}> <span>Termin fällt aus</span></label>
@@ -547,8 +547,9 @@ function bind() {
     const v = raw === '' ? null : parseInt(raw, 10);
     if (v !== null && !(v >= 0 && v <= 60)) { toast('Gastplätze: Zahl zwischen 0 und 60.'); return; }
     const fa = (document.getElementById(`fa-${id}`)?.value || '').slice(0, 16);
-    const fillAt = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(fa) ? fa : null;
     const tr = S.trainings.find((x) => x.id === id) || {};
+    // Standardwert unverändert gelassen oder Feld geleert = kein eigener Wert
+    const fillAt = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(fa) && fa !== tr.fillDefault ? fa : null;
     const data = { guestSlots: v };
     if ((tr.fillAt || null) !== fillAt) data.fillAt = fillAt; // nur senden, wenn geändert
     run(() => updateDoc(doc(db, 'trainings', id), data), 'Gespeichert – gilt ab dem nächsten Durchlauf.');

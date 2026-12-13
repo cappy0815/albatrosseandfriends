@@ -23,6 +23,7 @@ ok(tr.length === 2 && tr[0].get('mode') === 'manual' && tr[0].get('isNext') === 
 const tid = tr[0].id;
 if (process.env.SP_ICS_URL) ok(tr[0].get('source') === 'kalender' && tr[0].get('spId') === '900' && tr[0].get('start') === '22:30', `Termin aus Kalender: ${tr[0].get('source')} ${tr[0].get('spId')} ${tr[0].get('title')}`);
 ok(tr[0].get('occupancy').guestSlots === null, 'Gastplätze noch offen');
+ok(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(tr[0].get('fillDefault') || '') && !!tr[0].get('fillOpenLabel'), `Standard-Öffnung eingetragen: ${tr[0].get('fillDefault')} / ${tr[0].get('fillOpenLabel')}`);
 const t0 = Date.now() - 100000;
 const reg = (uid, name, i, extra = {}) => db.doc(`registrations/${tid}_${uid}`).set({ trainingId: tid, uid, name, status: 'waiting', createdAt: Timestamp.fromMillis(t0 + i * 1000), ...extra });
 await reg(a, 'Anna Erste', 1); await reg(b, 'Ben Zweiter', 2); await reg(c, 'Carl Dritter', 3);
@@ -44,7 +45,7 @@ ok((await db.doc(`trainings/${tid}`).get()).get('guestSlots') === 3, 'Gastplätz
 
 if (process.env.SP_ICS_URL) {
   const x = await db.doc('trainings/x2600001').get();
-  ok(x.exists && x.get('kind') === 'extra' && x.get('active') === false && x.get('fillOpenLabel') === '' && x.get('title') === 'Albatrosse Zusatzzeit', `Zusatzzeit angelegt, Öffnung offen: ${x.get('kind')} ${x.get('active')} '${x.get('fillOpenLabel')}'`);
+  ok(x.exists && x.get('kind') === 'extra' && x.get('active') === false && x.get('fillOpenLabel') === '' && x.get('fillDefault') === null && x.get('title') === 'Albatrosse Zusatzzeit', `Zusatzzeit angelegt, Öffnung offen: ${x.get('kind')} ${x.get('active')} '${x.get('fillOpenLabel')}'`);
   const e = await mk('emil@test.de', 'Emil Extra');
   await db.doc(`registrations/x2600001_${e}`).set({ trainingId: 'x2600001', uid: e, name: 'Emil Extra', status: 'waiting', createdAt: Timestamp.fromMillis(Date.now() - 5000) });
   await db.doc('trainings/x2600001').update({ guestSlots: 1 });

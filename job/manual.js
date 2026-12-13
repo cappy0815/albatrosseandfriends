@@ -32,6 +32,11 @@ function parseFillAt(v) {
   return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : null;
 }
 
+/** naive ms -> "JJJJ-MM-TTTHH:MM" (Format des Admin-Felds). */
+function toFillAt(n) {
+  return new Date(n).toISOString().slice(0, 16);
+}
+
 /** Freie Gastplätze im halbautomatischen Modus. */
 function manualFree(guestSlots, regs) {
   const inCount = regs.filter((r) => r.status === 'in').length;
@@ -106,7 +111,8 @@ async function runManual(ctx) {
     // Nachrücken: Admin-Zeitpunkt pro Termin hat Vorrang; normale Trainings sonst nach Standardregel,
     // Zusatztermine erst, wenn der Admin einen Zeitpunkt eingetragen hat.
     const customFill = parseFillAt(old.fillAt);
-    const fillN = customFill ?? (kind === 'training' ? T.lastWeekdayTimeBefore(t.startN, +settings.fillDay, settings.fillTime) : null);
+    const defaultFill = kind === 'training' ? T.lastWeekdayTimeBefore(t.startN, +settings.fillDay, settings.fillTime) : null;
+    const fillN = customFill ?? defaultFill;
     const closeN = kind === 'training' ? T.lastWeekdayTimeBefore(t.startN, +settings.memberCloseDay, settings.memberCloseTime) : null;
     const cancelled = old.cancelled === true;
     const active = fillN !== null && nowN >= fillN && !cancelled;
@@ -166,6 +172,7 @@ async function runManual(ctx) {
       fillOpenAt: fillN === null ? null : ts(naiveToUtc(fillN)),
       fillOpenLabel: fillN === null ? '' : T.fmtNaive(fillN),
       fillCustom: customFill !== null,
+      fillDefault: defaultFill === null ? null : toFillAt(defaultFill),
       memberCloseLabel: closeN === null ? '' : T.fmtNaive(closeN),
       active, isNext: i === 0,
       fieldPlayers: settings.fieldPlayers,
@@ -193,4 +200,4 @@ async function runManual(ctx) {
   return errors;
 }
 
-module.exports = { runManual, nextTrainings, manualFree, fromIcsList, fromStored, parseFillAt, DAY };
+module.exports = { runManual, nextTrainings, manualFree, fromIcsList, fromStored, parseFillAt, toFillAt, DAY };
