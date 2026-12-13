@@ -140,6 +140,7 @@ async function main() {
     log(`Halbautomatischer Modus (ohne SpielerPlus), ${adminEmails.length} Admin(s)`);
     const errors = await runManual({
       db, settings, regsAll, stored, nowN, mail, log, DRY, ts, naiveToUtc, getEmail, FieldValue, adminEmails,
+      icsUrl: (process.env.SP_ICS_URL || '').trim() || null,
     });
     await saveStatus(db, errors === 0, errors ? `${errors} Fehler – siehe Protokoll` : 'OK');
     if (errors) process.exitCode = 1;

@@ -370,7 +370,7 @@ function viewAdmin() {
       <div class="field"><label for="s-mode">Betrieb</label><select id="s-mode">
         <option value="manual" ${s.mode !== 'auto' ? 'selected' : ''}>Halbautomatisch (ohne SpielerPlus)</option>
         <option value="auto" ${s.mode === 'auto' ? 'selected' : ''}>Vollautomatisch (mit SpielerPlus)</option></select></div>
-      <label>Training (halbautomatisch)</label>
+      <label>Training (nur ohne SpielerPlus-Kalender)</label>
       <div class="row2"><div class="field"><select id="s-td">${dayOpts(s.trainingDay)}</select></div><div class="field"><input id="s-ts" type="time" value="${esc(s.trainingStart)}"></div></div>
       <div class="field"><label for="s-te">Trainingsende</label><input id="s-te" type="time" value="${esc(s.trainingEnd)}"></div>
       <div class="field"><label for="s-fp">Feldspieler pro Training (ohne Torhüter, nur vollautomatisch)</label><input id="s-fp" type="number" min="0" max="60" value="${esc(s.fieldPlayers)}"></div>

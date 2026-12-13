@@ -56,6 +56,7 @@ jobs:
           SP_EMAIL: ${{ secrets.SP_EMAIL }}
           SP_PASSWORD: ${{ secrets.SP_PASSWORD }}
           SP_TEAM: ${{ secrets.SP_TEAM }}
+          SP_ICS_URL: ${{ secrets.SP_ICS_URL }}
           MAIL_USER: ${{ secrets.MAIL_USER }}
           MAIL_PASS: ${{ secrets.MAIL_PASS }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '0' }}

@@ -112,3 +112,35 @@ test('Echte Teilnehmerliste (lokal)', { skip: !fs.existsSync(real) }, () => {
   assert.equal(o.free, 4);
   assert.ok(o.cappedBySp);
 });
+
+// --- Kalender-Abo (ICS) ---
+const ICS = require('../ics');
+const M = require('../manual');
+const ICS_SAMPLE = [
+  'BEGIN:VCALENDAR', 'VERSION:2.0',
+  'BEGIN:VEVENT', 'UID:training.111', 'SUMMARY:Albatrosse - Training',
+  'DTSTART;TZID=Europe/Berlin:20270105T223000', 'DTEND;TZID=Europe/Berlin:20270105T233000',
+  'LOCATION:Jakob-Koch-Straße 1\\, 4146', ' 6 Neuss', 'STATUS:CONFIRMED', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:training.110', 'SUMMARY:Albatrosse - Training',
+  'DTSTART;TZID=Europe/Berlin:20261229T223000', 'DTEND;TZID=Europe/Berlin:20261229T233000', 'STATUS:CONFIRMED', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:training.109', 'SUMMARY:Abgesagt',
+  'DTSTART;TZID=Europe/Berlin:20261222T223000', 'STATUS:CANCELLED', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:game.5', 'SUMMARY:Spiel', 'DTSTART;TZID=Europe/Berlin:20261220T200000', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:event.7', 'SUMMARY:Zusatzzeit', 'DTSTART;TZID=Europe/Berlin:20261221T221500', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:training.100', 'SUMMARY:Vergangen', 'DTSTART;TZID=Europe/Berlin:20261201T223000', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:training.112', 'SUMMARY:UTC', 'DTSTART:20270112T213000Z', 'END:VEVENT',
+  'END:VCALENDAR',
+].join('\r\n');
+
+test('ICS: nur kommende, nicht abgesagte SpielerPlus-Trainings in Reihenfolge', () => {
+  const nowN = Date.UTC(2026, 11, 13, 19, 0);
+  const T2 = require('../timeutil');
+  const items = ICS.trainingsFromIcs(ICS_SAMPLE, nowN, (ms) => T2.nowNaive(new Date(ms)));
+  assert.deepEqual(items.map((t) => t.spId), ['110', '111', '112']);
+  assert.equal(items[1].start, '22:30');
+  assert.equal(items[1].end, '23:30');
+  assert.equal(items[1].location, 'Jakob-Koch-Straße 1, 41466 Neuss');
+  assert.equal(items[2].start, '22:30'); // 21:30 UTC = 22:30 Winterzeit
+  const list = M.fromIcsList(items, 2);
+  assert.deepEqual(list.map((t) => t.id), ['m20261229', 'm20270105']);
+});

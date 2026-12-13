@@ -16,7 +16,7 @@ in Anmeldereihenfolge automatisch auf freie Feldplätze in **SpielerPlus** nach 
 | Automatik | `job/` + `.github/workflows/job.yml` | läuft alle 15 Min. auf GitHub, steuert SpielerPlus per Browser (Playwright), verschickt Mails |
 
 ### Betriebsarten (Admin → Einstellungen → Betrieb)
-- **Halbautomatisch (Standard):** ohne Zugriff auf SpielerPlus. Die Trainings werden aus Wochentag und Uhrzeit erzeugt. Der Admin trägt pro Training die Zahl der **Gastplätze** ein (oder markiert „fällt aus“). Ab dem Nachrück-Zeitpunkt rücken Gäste in Anmeldereihenfolge nach. Der Admin bekommt eine Mail, wen er in SpielerPlus ein- oder austragen soll.
+- **Halbautomatisch (Standard):** ohne Login bei SpielerPlus. Die Trainingstermine kommen aus dem offiziellen **SpielerPlus-Kalender-Abo** (GitHub-Secret `SP_ICS_URL`, nur Termine mit UID `training.*`, keine Zusagen/Teilnehmerzahlen). Ohne dieses Secret werden sie aus Wochentag und Uhrzeit in den Einstellungen erzeugt. Ist der Kalender nicht lesbar, bleiben die zuletzt gelesenen Termine stehen. Der Admin trägt pro Training die Zahl der **Gastplätze** ein (oder markiert „fällt aus“). Ab dem Nachrück-Zeitpunkt rücken Gäste in Anmeldereihenfolge nach. Der Admin bekommt eine Mail, wen er in SpielerPlus ein- oder austragen soll.
 - **Vollautomatisch:** der Job steuert SpielerPlus selbst (Regeln unten). Achtung: Cloudflare blockiert SpielerPlus-Zugriffe von GitHub-Servern; dieser Modus braucht einen Rechner im Heimnetz (geplant: Proxmox-VM).
 
 ### Regeln der Vollautomatik
@@ -54,6 +54,7 @@ dann unter https://myaccount.google.com/apppasswords ein **App-Passwort** erzeug
 | `FIREBASE_SERVICE_ACCOUNT` | Inhalt der JSON-Datei aus 1.5 |
 | `SP_EMAIL` / `SP_PASSWORD` | SpielerPlus-Zugang mit Admin-Rechten (am besten ein eigener Admin-Zugang nur für die Automatik) |
 | `SP_TEAM` | nur nötig, wenn der Zugang in mehreren Teams ist: Teamname wie in SpielerPlus |
+| `SP_ICS_URL` | Link des SpielerPlus-Kalender-Abos (Termine → Kalender abonnieren). Persönlich, nur hier eintragen! |
 | `MAIL_USER` / `MAIL_PASS` | Gmail-Adresse und App-Passwort aus 2. |
 
 ### 4. Admin werden

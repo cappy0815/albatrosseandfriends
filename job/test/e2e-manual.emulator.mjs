@@ -21,6 +21,7 @@ ok(await run() === 0, 'Lauf 1 (Trainings anlegen)');
 const tr = (await db.collection('trainings').orderBy('startAt').get()).docs;
 ok(tr.length === 2 && tr[0].get('mode') === 'manual' && tr[0].get('isNext') === true, `2 Trainings: ${tr.map((x) => x.id).join(', ')}`);
 const tid = tr[0].id;
+if (process.env.SP_ICS_URL) ok(tr[0].get('source') === 'kalender' && tr[0].get('spId') === '900' && tr[0].get('start') === '22:30', `Termin aus Kalender: ${tr[0].get('source')} ${tr[0].get('spId')} ${tr[0].get('title')}`);
 ok(tr[0].get('occupancy').guestSlots === null, 'Gastplätze noch offen');
 const t0 = Date.now() - 100000;
 const reg = (uid, name, i, extra = {}) => db.doc(`registrations/${tid}_${uid}`).set({ trainingId: tid, uid, name, status: 'waiting', createdAt: Timestamp.fromMillis(t0 + i * 1000), ...extra });

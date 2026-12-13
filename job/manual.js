@@ -6,6 +6,7 @@
 
 const T = require('./timeutil');
 const L = require('./logic');
+const ICS = require('./ics');
 
 const DAY = T.DAY;
 
@@ -32,12 +33,62 @@ function manualFree(guestSlots, regs) {
   return { guestSlots: slots, guestsIn: inCount, free: slots === null ? null : Math.max(0, slots - inCount) };
 }
 
+/** Termine aus dem Kalender-Abo; IDs bleiben "mJJJJMMTT" (ein Training pro Tag). */
+function fromIcsList(items, count) {
+  const out = [];
+  const seen = new Set();
+  for (const t of items) {
+    const iso = T.isoDate(t.startN);
+    const id = `m${iso.replace(/-/g, '')}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ ...t, id, iso });
+    if (out.length >= count) break;
+  }
+  return out;
+}
+
+/** Notlösung, wenn der Kalender nicht lesbar ist: zuletzt gespeicherte Termine weiterverwenden. */
+function fromStored(stored, nowN) {
+  return stored
+    .filter((s) => /^\d{4}-\d{2}-\d{2}$/.test(s.date || '') && T.parseHHMM(s.start))
+    .map((s) => {
+      const [y, mo, d] = s.date.split('-').map(Number);
+      const st = T.parseHHMM(s.start);
+      return {
+        id: s.id, iso: s.date, startN: Date.UTC(y, mo - 1, d, st.h, st.mi),
+        start: s.start, end: s.end || '', title: s.title, spId: s.spId || null, location: s.location || '',
+      };
+    })
+    .filter((t) => t.startN > nowN)
+    .sort((a, b) => a.startN - b.startN)
+    .slice(0, 2);
+}
+
 async function runManual(ctx) {
   const { db, settings, regsAll, stored, nowN, mail, log, DRY, ts, naiveToUtc, getEmail, FieldValue, adminEmails } = ctx;
-  const list = nextTrainings(nowN, settings, 2);
+  let errors = 0;
+  let list;
+  let source;
+  if (ctx.icsUrl) {
+    try {
+      const text = await (ctx.fetchIcs || ICS.fetchIcs)(ctx.icsUrl);
+      const items = ICS.trainingsFromIcs(text, nowN, (ms) => T.nowNaive(new Date(ms)));
+      list = fromIcsList(items, 2);
+      source = 'kalender';
+      log(`SpielerPlus-Kalender: ${items.length} kommende Trainings, nächstes ${list[0] ? T.fmtNaive(list[0].startN) : '–'}`);
+    } catch (e) {
+      errors++;
+      log(`FEHLER Kalender: ${e.message} – verwende gespeicherte Termine`);
+      list = fromStored(stored, nowN);
+      source = 'gespeichert';
+    }
+  } else {
+    list = nextTrainings(nowN, settings, 2).map((t) => ({ ...t, start: settings.trainingStart, end: settings.trainingEnd }));
+    source = 'einstellungen';
+  }
   const ids = new Set(list.map((t) => t.id));
   const storedById = new Map(stored.map((t) => [t.id, t]));
-  let errors = 0;
 
   for (const [i, t] of list.entries()) {
     const old = storedById.get(t.id) || {};
@@ -47,7 +98,7 @@ async function runManual(ctx) {
     const active = nowN >= fillN && !cancelled;
     const wd = T.WOCHENTAGE[new Date(t.startN).getUTCDay()];
     const [y, mo, d] = t.iso.split('-');
-    const termin = `${wd}, ${d}.${mo}.${y} um ${settings.trainingStart} Uhr`;
+    const termin = `${wd}, ${d}.${mo}.${y} um ${t.start} Uhr`;
     const regs = regsAll.filter((r) => r.trainingId === t.id && r.status !== 'deleted');
     const todo = [];
 
@@ -89,9 +140,12 @@ async function runManual(ctx) {
 
     const doc = {
       mode: 'manual',
-      title: settings.trainingTitle || 'Training',
+      title: t.title || settings.trainingTitle || 'Training',
       date: t.iso, weekday: wd,
-      start: settings.trainingStart, end: settings.trainingEnd,
+      start: t.start, end: t.end,
+      source,
+      spId: t.spId || null,
+      location: t.location || '',
       startAt: ts(naiveToUtc(t.startN)),
       fillOpenAt: ts(naiveToUtc(fillN)),
       fillOpenLabel: T.fmtNaive(fillN),
@@ -122,4 +176,4 @@ async function runManual(ctx) {
   return errors;
 }
 
-module.exports = { runManual, nextTrainings, manualFree, DAY };
+module.exports = { runManual, nextTrainings, manualFree, fromIcsList, fromStored, DAY };
