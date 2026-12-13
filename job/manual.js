@@ -7,6 +7,7 @@
 const T = require('./timeutil');
 const L = require('./logic');
 const ICS = require('./ics');
+const { mailNewWaiting } = require('./notify');
 
 const DAY = T.DAY;
 
@@ -151,6 +152,12 @@ async function runManual(ctx) {
         occ = manualFree(old.guestSlots, regs.filter((x) => x.status !== 'deleted'));
       }
     }
+
+    // 2b) Bestätigung an neue Wartelisten-Gäste und Admins
+    errors += await mailNewWaiting({
+      regs: regs.filter((r) => r.status !== 'deleted'), termin, fillLabel: fillN === null ? '' : T.fmtNaive(fillN),
+      mail, getEmail, adminEmails, db, DRY, FieldValue, log,
+    });
 
     // 3) Admin informieren
     if (todo.length && adminEmails.length) {

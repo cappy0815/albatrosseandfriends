@@ -23,6 +23,7 @@ const L = require('./logic');
 const { SpielerPlus } = require('./spielerplus');
 const { createMailer } = require('./mail');
 const { runManual } = require('./manual');
+const { mailNewWaiting } = require('./notify');
 
 const DRY = process.env.DRY_RUN === '1';
 const FORCE = process.env.FORCE === '1';
@@ -131,12 +132,13 @@ async function main() {
 
   const stored = (await db.collection('trainings').get()).docs.map((d) => ({ id: d.id, ...d.data() }));
 
+  const adminEmails = [];
+  for (const a of (await db.collection('admins').get()).docs) {
+    const e = await getEmail(a.id);
+    if (e) adminEmails.push(e);
+  }
+
   if (settings.mode !== 'auto') {
-    const adminEmails = [];
-    for (const a of (await db.collection('admins').get()).docs) {
-      const e = await getEmail(a.id);
-      if (e) adminEmails.push(e);
-    }
     log(`Halbautomatischer Modus (ohne SpielerPlus), ${adminEmails.length} Admin(s)`);
     const errors = await runManual({
       db, settings, regsAll, stored, nowN, mail, log, DRY, ts, naiveToUtc, getEmail, FieldValue, adminEmails,
@@ -273,6 +275,10 @@ async function main() {
             occ = L.occupancy(part, settings.fieldPlayers);
           }
         }
+
+        errors += await mailNewWaiting({
+          regs, termin, fillLabel: tDoc.fillOpenLabel || '', mail, getEmail, adminEmails, db, DRY, FieldValue, log,
+        });
 
         tDoc.zugesagt = part.zugesagt;
         tDoc.max = part.max;

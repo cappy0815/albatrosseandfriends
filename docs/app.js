@@ -342,7 +342,7 @@ function viewHilfe() {
     <h2>So funktioniert's</h2>
     <ol>
       <li>Registriere dich einmal mit Name, E-Mail und Passwort und bestätige deine E-Mail-Adresse.</li>
-      <li>Trag dich bei den Trainings ein, bei denen du mitspielen möchtest. Du landest auf der Warteliste – wer sich zuerst einträgt, steht weiter vorne.</li>
+      <li>Trag dich bei den Trainings ein, bei denen du mitspielen möchtest. Du landest auf der Warteliste – wer sich zuerst einträgt, steht weiter vorne. Kurz danach bekommst du eine Bestätigung per E-Mail mit deinem Platz.</li>
       <li>Die Mitglieder können sich bis <b>${WT[s.memberCloseDay]} ${esc(s.memberCloseTime)} Uhr</b> melden. Ab <b>${WT[s.fillDay]} ${esc(s.fillTime)} Uhr</b> rücken Gäste in Reihenfolge der Warteliste auf die freien Feldplätze nach (insgesamt ${s.fieldPlayers} Feldspieler).</li>
       <li>Wird bis zum Training noch ein Platz frei, rückt automatisch der nächste Gast nach. Die Prüfung läuft alle 15 Minuten.</li>
       <li>Rückst du nach, bekommst du eine E-Mail und wirst in die Teilnehmerliste bei SpielerPlus eingetragen (mit dem Zusatz „${esc(s.suffix)}“).</li>

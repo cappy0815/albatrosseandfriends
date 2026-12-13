@@ -33,6 +33,7 @@ ok(await run() === 0, 'Lauf 2 (Nachrücken)');
 const st = async (uid) => (await db.doc(`registrations/${tid}_${uid}`).get()).get('status');
 ok(await st(a) === 'in' && await st(b) === 'in', 'Anna und Ben nachgerückt');
 ok(await st(c) === 'waiting', 'Carl wartet');
+ok(!!(await db.doc(`registrations/${tid}_${c}`).get()).get('waitMailAt') && !(await db.doc(`registrations/${tid}_${a}`).get()).get('waitMailAt'), 'Wartelisten-Mail nur an Carl (Anna ist direkt nachgerückt)');
 ok(!(await db.doc(`registrations/${tid}_${d}`).get()).exists, 'Dora ausgetragen und gelöscht');
 const occ = (await db.doc(`trainings/${tid}`).get()).get('occupancy');
 ok(occ.guestSlots === 2 && occ.free === 0 && occ.guestsIn === 2, `Belegung ${JSON.stringify(occ)}`);
