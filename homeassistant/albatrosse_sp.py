@@ -25,7 +25,8 @@ import time
 import urllib.parse
 import urllib.request
 
-VERSION = "0.4"
+VERSION = "0.5"
+CACHE = os.environ.get("SP_CACHE", "/config/scripts/.albatrosse_sp_team")  # gemerkter Team-Link
 TEAM_ID = os.environ.get("SP_TEAM_ID", "172961")  # ALBATROSSE Neuss
 BASE = os.environ.get("SP_BASE", "https://www.spielerplus.de")
 SECRETS = os.environ.get("SP_SECRETS", "/config/secrets.yaml")
@@ -130,6 +131,25 @@ def login(c, email, password):
 ASSET_RE = re.compile(r"^/(assets|delivery)/|\.(css|js|png|ico|svg|jpg|webp|woff2?)(\?|$)", re.I)
 
 
+def read_cache():
+    try:
+        with open(CACHE, encoding="utf-8") as f:
+            v = f.read().strip()
+        return BASE + v if v.startswith("/") else None
+    except OSError:
+        return None
+
+
+def write_cache(full_url):
+    """Nur den Pfad merken (z. B. /site/switch-user?id=123), keine Zugangsdaten."""
+    u = urllib.parse.urlparse(full_url)
+    try:
+        with open(CACHE, "w", encoding="utf-8") as f:
+            f.write(u.path + ("?" + u.query if u.query else ""))
+    except OSError:
+        pass
+
+
 def team_candidates(page, url, team_name):
     """Links auf der Teamauswahl, die zum Team passen könnten (ID im Link oder Name im Linktext)."""
     by_id, by_name, others = [], [], []
@@ -140,7 +160,7 @@ def team_candidates(page, url, team_name):
         path = urllib.parse.urlparse(href).path
         if ASSET_RE.search(href):
             continue
-        label = text(m.group(2))[:50]
+        label = (text(m.group(2)) + " " + " ".join(re.findall(r'(?:title|alt|aria-label)\s*=\s*"([^"]*)"', m.group(0), re.I))).strip()[:50]
         full = urllib.parse.urljoin(url, href)
         if re.search(r"(?<!\d)" + TEAM_ID + r"(?!\d)", href):
             by_id.append(full)
@@ -148,8 +168,10 @@ def team_candidates(page, url, team_name):
             by_name.append(full)
         else:
             others.append(f"{path}{'?' + urllib.parse.urlparse(href).query if urllib.parse.urlparse(href).query else ''} [{label}]")
+    # Fallback: alle Team-Links der Auswahl (SpielerPlus: /site/switch-user?id=<Mitglieds-ID>)
+    switch = [urllib.parse.urljoin(url, html.unescape(h)) for h in re.findall(r'href\s*=\s*"([^"]*switch-user\?id=\d+[^"]*)"', page)]
     seen, cands = set(), []
-    for u in by_id + by_name:
+    for u in by_id + by_name + switch:
         if u not in seen:
             seen.add(u)
             cands.append(u)
@@ -242,8 +264,12 @@ def run():
             # Teamauswahl: Kandidaten nacheinander probieren, bis die Termine zum Kalender passen
             sel_url, sel_page = sel
             cands, others = team_candidates(sel_page, sel_url, sec.get("albatrosse_sp_team", "Albatrosse"))
+            cached = read_cache()
+            if cached in cands:  # beim letzten Mal gefunden -> zuerst probieren
+                cands.remove(cached)
+                cands.insert(0, cached)
             tried = 0
-            for cand in cands[:6]:
+            for cand in cands[:15]:
                 tried += 1
                 c.req(cand, referer=sel_url)
                 _, url, page = c.req("/events")
@@ -253,6 +279,8 @@ def run():
                 if any(f'{e["type"]}.{e["id"]}' in uids for e in cand_evs):
                     evs = cand_evs
                     res["login"] = f"angemeldet, Team gewählt (Versuch {tried})"
+                    if cand != cached:
+                        write_cache(cand)
                     break
                 c.req(sel_url)  # zurück zur Teamauswahl
             if evs is None:
