@@ -273,7 +273,7 @@ function eventCard(t) {
     action = '<div class="status hint">Zum Eintragen bitte oben einloggen oder registrieren.</div>';
   } else if (!mine) {
     const can = S.user.emailVerified;
-    action = `<div class="status">${t.active ? 'Freie Plätze werden sofort beim nächsten Durchlauf vergeben (alle 15 Min.).' : `Nachrücken ab ${esc(t.fillOpenLabel || '')}`}</div>
+    action = `<div class="status">${t.active ? 'Freie Plätze werden sofort beim nächsten Durchlauf vergeben (alle 15 Min.).' : (t.fillOpenLabel ? `Nachrücken ab ${esc(t.fillOpenLabel)}` : 'Der Zeitpunkt fürs Nachrücken steht noch nicht fest. Eintragen geht schon.')}</div>
       <button class="btn btn-primary" data-join="${esc(t.id)}" ${can ? '' : 'disabled title="Erst E-Mail bestätigen"'}><span class="thumb">👍</span>Eintragen</button>`;
   } else if (mine.status === 'waiting') {
     action = `<div class="status">${myPos > 0 ? `Du stehst auf <b>Platz ${myPos}</b> der Warteliste${myPos > 1 ? ` – vor dir ${myPos - 1 === 1 ? 'ist 1 Gast' : `sind ${myPos - 1} Gäste`}` : ''}.` : 'Du stehst auf der Warteliste. Deinen Platz siehst du in wenigen Minuten.'}</div>
@@ -305,9 +305,9 @@ function eventCard(t) {
     <div class="event-times">
       <div><div class="lbl">Beginn</div><div class="val">${esc(t.start || '–')}</div></div>
       <div><div class="lbl">Ende</div><div class="val">${esc(t.end || '–')}</div></div>
-      <div><div class="lbl">Nachrücken ab</div><div class="val">${esc((t.fillOpenLabel || '').replace(/\.\s.*/, '.').replace(/^(\w+), /, '$1 '))}</div></div>
+      <div><div class="lbl">Nachrücken ab</div><div class="val">${t.fillOpenLabel ? esc(t.fillOpenLabel.replace(/\.\s.*/, '.').replace(/^(\w+), /, '$1 ')) : 'offen'}</div></div>
     </div>
-    <div class="event-stats">${stats.join('')}${t.mode === 'manual' && !t.active && !t.cancelled ? `<span class="stat-note">Für Gäste ab ${esc(t.fillOpenLabel || '')}</span>` : ''}${occ && t.detailAt ? `<span class="stat-note">Stand ${new Date(ms(t.detailAt)).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr${t.active ? '' : ` · für Gäste ab ${esc(t.fillOpenLabel || '')}`}</span>` : ''}</div>
+    <div class="event-stats">${stats.join('')}${t.mode === 'manual' && !t.active && !t.cancelled ? `<span class="stat-note">${t.fillOpenLabel ? `Für Gäste ab ${esc(t.fillOpenLabel)}` : 'Öffnung für Gäste noch nicht festgelegt'}</span>` : ''}${occ && t.detailAt ? `<span class="stat-note">Stand ${new Date(ms(t.detailAt)).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr${t.active ? '' : ` · für Gäste ab ${esc(t.fillOpenLabel || '')}`}</span>` : ''}</div>
     ${parts}
     <div class="event-action">${action}</div>
   </article>`;
@@ -390,13 +390,15 @@ function viewAdmin() {
   for (const t of list) {
     const regs = regsFor(t.id).sort((a, b) => ms(a.createdAt) - ms(b.createdAt));
     const st = { in: 'dabei', waiting: 'wartet', cancel: 'wird ausgetragen', removed: 'in SpielerPlus entfernt' };
-    html += `<h3>${esc(t.weekday)}. ${fmtDate(t.date).full} · ${regs.length} Meldung(en)${t.occupancy && t.occupancy.free != null ? ` · frei: ${t.occupancy.free}${t.occupancy.cappedBySp ? ' (begrenzt durch SpielerPlus-Höchstzahl)' : ''}` : ''}</h3>`;
+    html += `<h3>${esc(t.weekday)}. ${fmtDate(t.date).full}${t.kind === 'extra' ? ` · ${esc(t.title || 'Zusatztermin')}` : ''} · ${regs.length} Meldung(en)${t.occupancy && t.occupancy.free != null ? ` · frei: ${t.occupancy.free}${t.occupancy.cappedBySp ? ' (begrenzt durch SpielerPlus-Höchstzahl)' : ''}` : ''}</h3>`;
     if (t.mode === 'manual') {
       const ins = regs.filter((r) => r.status === 'in');
       html += `<div class="row2" style="align-items:end">
-        <div class="field"><label for="gs-${esc(t.id)}">Gastplätze für dieses Training</label><input id="gs-${esc(t.id)}" type="number" min="0" max="60" value="${t.guestSlots ?? ''}" placeholder="noch offen"></div>
-        <div class="field"><button class="btn btn-dark btn-block" data-gs="${esc(t.id)}">Speichern</button></div></div>
-        <label class="check"><input type="checkbox" data-cx="${esc(t.id)}" ${t.cancelled ? 'checked' : ''}> <span>Training fällt aus</span></label>
+        <div class="field"><label for="gs-${esc(t.id)}">Gastplätze für diesen Termin</label><input id="gs-${esc(t.id)}" type="number" min="0" max="60" value="${t.guestSlots ?? ''}" placeholder="noch offen"></div>
+        <div class="field"><label for="fa-${esc(t.id)}">Gäste rücken nach ab${t.kind === 'extra' ? '' : ' (leer = Standard)'}</label><input id="fa-${esc(t.id)}" type="datetime-local" value="${esc(t.fillAt || '')}"></div></div>
+        <button class="btn btn-dark btn-block" data-gs="${esc(t.id)}">Speichern</button>
+        ${t.kind === 'extra' && !t.fillAt ? '<p class="hint">Zusatztermin: Gäste rücken erst nach, wenn du hier einen Zeitpunkt einträgst.</p>' : ''}
+        <label class="check"><input type="checkbox" data-cx="${esc(t.id)}" ${t.cancelled ? 'checked' : ''}> <span>Termin fällt aus</span></label>
         ${ins.length ? `<p class="hint">In SpielerPlus eintragen: <b>${ins.map((r) => esc(r.spName || r.name)).join(', ')}</b>
           <button class="btn btn-small btn-ghost" data-copy="${esc(ins.map((r) => r.spName || r.name).join('\n'))}">Namen kopieren</button></p>` : ''}`;
     }
@@ -544,7 +546,12 @@ function bind() {
     const raw = document.getElementById(`gs-${id}`).value.trim();
     const v = raw === '' ? null : parseInt(raw, 10);
     if (v !== null && !(v >= 0 && v <= 60)) { toast('Gastplätze: Zahl zwischen 0 und 60.'); return; }
-    run(() => updateDoc(doc(db, 'trainings', id), { guestSlots: v }), 'Gastplätze gespeichert – gilt ab dem nächsten Durchlauf.');
+    const fa = (document.getElementById(`fa-${id}`)?.value || '').slice(0, 16);
+    const fillAt = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(fa) ? fa : null;
+    const tr = S.trainings.find((x) => x.id === id) || {};
+    const data = { guestSlots: v };
+    if ((tr.fillAt || null) !== fillAt) data.fillAt = fillAt; // nur senden, wenn geändert
+    run(() => updateDoc(doc(db, 'trainings', id), data), 'Gespeichert – gilt ab dem nächsten Durchlauf.');
   }));
   document.querySelectorAll('[data-cx]').forEach((c) => c.addEventListener('change', () => {
     run(() => updateDoc(doc(db, 'trainings', c.dataset.cx), { cancelled: c.checked }), c.checked ? 'Training als ausgefallen markiert.' : 'Training findet statt.');

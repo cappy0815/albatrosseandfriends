@@ -26,10 +26,12 @@ service cloud.firestore {
         && request.resource.data.fieldPlayers >= 0 && request.resource.data.fieldPlayers <= 60;
     }
 
-    // Trainings: legt der Job an; Admins dürfen Gastplätze und Ausfall setzen
+    // Trainings: legt der Job an; Admins dürfen Gastplätze, Ausfall und Nachrück-Zeitpunkt setzen
     match /trainings/{id} {
       allow read: if true;
-      allow update: if isAdmin() && changedOnly(['guestSlots', 'cancelled'])
+      allow update: if isAdmin() && changedOnly(['guestSlots', 'cancelled', 'fillAt'])
+        && (!('fillAt' in request.resource.data) || request.resource.data.fillAt == null
+            || (request.resource.data.fillAt is string && request.resource.data.fillAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$')))
         && (!('guestSlots' in request.resource.data) || request.resource.data.guestSlots == null
             || (request.resource.data.guestSlots is int && request.resource.data.guestSlots >= 0 && request.resource.data.guestSlots <= 60))
         && (!('cancelled' in request.resource.data) || request.resource.data.cancelled is bool);

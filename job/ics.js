@@ -32,18 +32,29 @@ function icsToNaive(t, utcToNaive) {
 
 const hhmm = (n) => { const d = new Date(n); return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
 
+// Sonstige Termine (UID "event.<id>"), die mit reinsollen: Zusatzzeit, Eiszeit, Sondertrainings
+const EXTRA_RE = /zusatzzeit|eiszeit|training/i;
+
+/** Art des Termins: 'training' (normales SpielerPlus-Training), 'extra' (Zusatzzeit & Co.) oder null. */
+function kindOf(e) {
+  if (/^training\.\d+$/.test(e.UID || '')) return 'training';
+  if (/^event\.\d+$/.test(e.UID || '') && EXTRA_RE.test(e.SUMMARY || '')) return 'extra';
+  return null;
+}
+
 /**
- * Nur echte SpielerPlus-Trainings (UID "training.<id>"), nicht abgesagt,
- * Beginn nach `nowN`, sortiert.
+ * SpielerPlus-Trainings und Zusatztermine, nicht abgesagt,
+ * Beginn nach `nowN`, sortiert. Spiele bleiben außen vor.
  */
 function trainingsFromIcs(text, nowN, utcToNaive) {
   return parseIcs(text)
-    .filter((e) => /^training\.\d+$/.test(e.UID || '') && e.DTSTART && (e.STATUS || '').toUpperCase() !== 'CANCELLED')
+    .filter((e) => kindOf(e) && e.DTSTART && (e.STATUS || '').toUpperCase() !== 'CANCELLED')
     .map((e) => {
       const startN = icsToNaive(e.DTSTART, utcToNaive);
       const endN = e.DTEND ? icsToNaive(e.DTEND, utcToNaive) : null;
       return {
         spId: e.UID.split('.')[1],
+        kind: kindOf(e),
         title: e.SUMMARY || 'Training',
         location: e.LOCATION || '',
         startN, endN, start: hhmm(startN), end: endN ? hhmm(endN) : '',
@@ -63,4 +74,4 @@ async function fetchIcs(url) {
   return body;
 }
 
-module.exports = { parseIcs, trainingsFromIcs, fetchIcs };
+module.exports = { parseIcs, trainingsFromIcs, fetchIcs, kindOf };

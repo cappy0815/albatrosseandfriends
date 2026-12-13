@@ -41,3 +41,18 @@ await db.doc(`trainings/${tid}`).update({ guestSlots: 3 });
 ok(await run() === 0, 'Lauf 3 (Platz mehr)');
 ok(await st(c) === 'in', 'Carl rückt nach, nachdem ein Platz dazukam');
 ok((await db.doc(`trainings/${tid}`).get()).get('guestSlots') === 3, 'Gastplätze vom Admin bleiben erhalten');
+
+if (process.env.SP_ICS_URL) {
+  const x = await db.doc('trainings/x2600001').get();
+  ok(x.exists && x.get('kind') === 'extra' && x.get('active') === false && x.get('fillOpenLabel') === '' && x.get('title') === 'Albatrosse Zusatzzeit', `Zusatzzeit angelegt, Öffnung offen: ${x.get('kind')} ${x.get('active')} '${x.get('fillOpenLabel')}'`);
+  const e = await mk('emil@test.de', 'Emil Extra');
+  await db.doc(`registrations/x2600001_${e}`).set({ trainingId: 'x2600001', uid: e, name: 'Emil Extra', status: 'waiting', createdAt: Timestamp.fromMillis(Date.now() - 5000) });
+  await db.doc('trainings/x2600001').update({ guestSlots: 1 });
+  ok(await run() === 0, 'Lauf (Zusatzzeit ohne Öffnung)');
+  ok((await db.doc(`registrations/x2600001_${e}`).get()).get('status') === 'waiting', 'Emil wartet, weil keine Öffnung gesetzt');
+  await db.doc('trainings/x2600001').update({ fillAt: '2026-01-01T00:00' });
+  ok(await run() === 0, 'Lauf (Öffnung gesetzt)');
+  ok((await db.doc(`registrations/x2600001_${e}`).get()).get('status') === 'in', 'Emil rückt nach Öffnung nach');
+  const x2 = await db.doc('trainings/x2600001').get();
+  ok(x2.get('fillCustom') === true && x2.get('active') === true, `Zusatzzeit aktiv: ${x2.get('fillOpenLabel')}`);
+}

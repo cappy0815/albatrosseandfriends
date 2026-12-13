@@ -28,6 +28,10 @@ await t('Admin: Gastplätze setzen', assertSucceeds(updateDoc(doc(boss, 'trainin
 await t('Admin: Ausfall setzen', assertSucceeds(updateDoc(doc(boss, 'trainings/T1'), { cancelled: true })));
 await t('Admin: andere Felder verboten', assertFails(updateDoc(doc(boss, 'trainings/T1'), { startAt: past })));
 await t('Admin: Gastplätze negativ verboten', assertFails(updateDoc(doc(boss, 'trainings/T1'), { guestSlots: -1 })));
+await t('Admin: Nachrück-Zeitpunkt setzen', assertSucceeds(updateDoc(doc(boss, 'trainings/T1'), { guestSlots: 4, fillAt: '2026-12-17T20:00' })));
+await t('Admin: Nachrück-Zeitpunkt leeren', assertSucceeds(updateDoc(doc(boss, 'trainings/T1'), { fillAt: null })));
+await t('Admin: Nachrück-Zeitpunkt falsches Format verboten', assertFails(updateDoc(doc(boss, 'trainings/T1'), { fillAt: 'morgen' })));
+await t('Gast: Nachrück-Zeitpunkt verboten', assertFails(updateDoc(doc(gast, 'trainings/T1'), { fillAt: '2026-12-17T20:00' })));
 await env.withSecurityRulesDisabled(async (c) => updateDoc(doc(c.firestore(), 'trainings/T1'), { cancelled: false }));
 await t('Meldungen nur eingeloggt lesbar', assertFails(getDocs(collection(anon, 'registrations'))));
 await t('Gast: fremde Meldung nicht lesbar', assertFails(getDoc(doc(gast, 'registrations/T1_other'))));

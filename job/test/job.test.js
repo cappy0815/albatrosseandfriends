@@ -136,11 +136,14 @@ test('ICS: nur kommende, nicht abgesagte SpielerPlus-Trainings in Reihenfolge', 
   const nowN = Date.UTC(2026, 11, 13, 19, 0);
   const T2 = require('../timeutil');
   const items = ICS.trainingsFromIcs(ICS_SAMPLE, nowN, (ms) => T2.nowNaive(new Date(ms)));
-  assert.deepEqual(items.map((t) => t.spId), ['110', '111', '112']);
-  assert.equal(items[1].start, '22:30');
-  assert.equal(items[1].end, '23:30');
-  assert.equal(items[1].location, 'Jakob-Koch-Straße 1, 41466 Neuss');
-  assert.equal(items[2].start, '22:30'); // 21:30 UTC = 22:30 Winterzeit
-  const list = M.fromIcsList(items, 2);
-  assert.deepEqual(list.map((t) => t.id), ['m20261229', 'm20270105']);
+  assert.deepEqual(items.map((t) => t.spId), ['7', '110', '111', '112']); // Spiel und Abgesagtes fehlen
+  assert.deepEqual(items.map((t) => t.kind), ['extra', 'training', 'training', 'training']);
+  assert.equal(items[2].start, '22:30');
+  assert.equal(items[2].end, '23:30');
+  assert.equal(items[2].location, 'Jakob-Koch-Straße 1, 41466 Neuss');
+  assert.equal(items[3].start, '22:30'); // 21:30 UTC = 22:30 Winterzeit
+  const list = M.fromIcsList(items, 3);
+  assert.deepEqual(list.map((t) => t.id), ['x7', 'm20261229', 'm20270105']);
+  assert.equal(M.parseFillAt('2026-12-21T18:00'), Date.UTC(2026, 11, 21, 18, 0));
+  assert.equal(M.parseFillAt('quatsch'), null);
 });

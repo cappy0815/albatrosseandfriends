@@ -26,6 +26,12 @@ function nextTrainings(nowN, settings, count = 2) {
   return out;
 }
 
+/** Vom Admin gesetzter Nachrück-Zeitpunkt "JJJJ-MM-TTTHH:MM" (Berliner Zeit) -> naive ms. */
+function parseFillAt(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(v || '');
+  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : null;
+}
+
 /** Freie Gastplätze im halbautomatischen Modus. */
 function manualFree(guestSlots, regs) {
   const inCount = regs.filter((r) => r.status === 'in').length;
@@ -33,13 +39,16 @@ function manualFree(guestSlots, regs) {
   return { guestSlots: slots, guestsIn: inCount, free: slots === null ? null : Math.max(0, slots - inCount) };
 }
 
-/** Termine aus dem Kalender-Abo; IDs bleiben "mJJJJMMTT" (ein Training pro Tag). */
+/**
+ * Termine aus dem Kalender-Abo. IDs: normale Trainings "mJJJJMMTT" (eins pro Tag),
+ * Zusatztermine "x<SpielerPlus-ID>".
+ */
 function fromIcsList(items, count) {
   const out = [];
   const seen = new Set();
   for (const t of items) {
     const iso = T.isoDate(t.startN);
-    const id = `m${iso.replace(/-/g, '')}`;
+    const id = t.kind === 'extra' ? `x${t.spId}` : `m${iso.replace(/-/g, '')}`;
     if (seen.has(id)) continue;
     seen.add(id);
     out.push({ ...t, id, iso });
@@ -58,6 +67,7 @@ function fromStored(stored, nowN) {
       return {
         id: s.id, iso: s.date, startN: Date.UTC(y, mo - 1, d, st.h, st.mi),
         start: s.start, end: s.end || '', title: s.title, spId: s.spId || null, location: s.location || '',
+        kind: s.kind || 'training',
       };
     })
     .filter((t) => t.startN > nowN)
@@ -92,10 +102,15 @@ async function runManual(ctx) {
 
   for (const [i, t] of list.entries()) {
     const old = storedById.get(t.id) || {};
-    const fillN = T.lastWeekdayTimeBefore(t.startN, +settings.fillDay, settings.fillTime);
-    const closeN = T.lastWeekdayTimeBefore(t.startN, +settings.memberCloseDay, settings.memberCloseTime);
+    const kind = t.kind || 'training';
+    // Nachrücken: Admin-Zeitpunkt pro Termin hat Vorrang; normale Trainings sonst nach Standardregel,
+    // Zusatztermine erst, wenn der Admin einen Zeitpunkt eingetragen hat.
+    const customFill = parseFillAt(old.fillAt);
+    const fillN = customFill ?? (kind === 'training' ? T.lastWeekdayTimeBefore(t.startN, +settings.fillDay, settings.fillTime) : null);
+    const closeN = kind === 'training' ? T.lastWeekdayTimeBefore(t.startN, +settings.memberCloseDay, settings.memberCloseTime) : null;
     const cancelled = old.cancelled === true;
-    const active = nowN >= fillN && !cancelled;
+    const active = fillN !== null && nowN >= fillN && !cancelled;
+    if (fillN === null && !cancelled) log(`Termin ${t.iso} (${t.title}): Nachrück-Zeitpunkt noch nicht festgelegt`);
     const wd = T.WOCHENTAGE[new Date(t.startN).getUTCDay()];
     const [y, mo, d] = t.iso.split('-');
     const termin = `${wd}, ${d}.${mo}.${y} um ${t.start} Uhr`;
@@ -147,9 +162,11 @@ async function runManual(ctx) {
       spId: t.spId || null,
       location: t.location || '',
       startAt: ts(naiveToUtc(t.startN)),
-      fillOpenAt: ts(naiveToUtc(fillN)),
-      fillOpenLabel: T.fmtNaive(fillN),
-      memberCloseLabel: T.fmtNaive(closeN),
+      kind,
+      fillOpenAt: fillN === null ? null : ts(naiveToUtc(fillN)),
+      fillOpenLabel: fillN === null ? '' : T.fmtNaive(fillN),
+      fillCustom: customFill !== null,
+      memberCloseLabel: closeN === null ? '' : T.fmtNaive(closeN),
       active, isNext: i === 0,
       fieldPlayers: settings.fieldPlayers,
       occupancy: occ,
@@ -176,4 +193,4 @@ async function runManual(ctx) {
   return errors;
 }
 
-module.exports = { runManual, nextTrainings, manualFree, fromIcsList, fromStored, DAY };
+module.exports = { runManual, nextTrainings, manualFree, fromIcsList, fromStored, parseFillAt, DAY };
