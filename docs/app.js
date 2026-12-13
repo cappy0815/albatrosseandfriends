@@ -261,11 +261,13 @@ function eventCard(t) {
 
   const stats = [];
   if (t.zugesagt != null) stats.push(`<span class="stat">SpielerPlus <b>${t.zugesagt}/${t.max ?? '–'}</b></span>`);
-  if (t.mode === 'manual') {
-    stats.push(occ && occ.guestSlots != null
-      ? `<span class="stat">Gastplätze <b>${occ.guestSlots}</b> · frei <b>${occ.free}</b></span>`
-      : '<span class="stat">Gastplätze: <b>noch offen</b></span>');
-  } else if (occ) stats.push(`<span class="stat">Freie Feldplätze <b>${occ.free}</b> von ${fp}</span>`);
+  // Freie Plätze, auch schon vor der Freigabe ("noch nicht freigegeben")
+  const freeNum = t.mode === 'manual' ? (occ && occ.guestSlots != null ? occ.free : null) : (occ ? occ.free : null);
+  const freeTxt = freeNum == null ? 'Freie Plätze: <b>noch offen</b>'
+    : `<b>${freeNum}</b> ${freeNum === 1 ? 'freier Platz' : 'freie Plätze'}`;
+  const release = t.cancelled ? '' : (t.active ? ' · <b>freigegeben</b>'
+    : ` · noch nicht freigegeben${t.fillOpenLabel ? ` (ab ${esc(t.fillOpenLabel)})` : ''}`);
+  stats.push(`<span class="stat">${freeTxt}${release}</span>`);
   if (S.user) {
     stats.push(`<span class="stat">Gäste dabei <b>${inCount}</b></span>`);
     stats.push(`<span class="stat">Warteliste <b>${waitCount}</b></span>`);
@@ -312,7 +314,7 @@ function eventCard(t) {
       <div><div class="lbl">Ende</div><div class="val">${esc(t.end || '–')}</div></div>
       <div><div class="lbl">Nachrücken ab</div><div class="val">${t.fillOpenLabel ? esc(t.fillOpenLabel.replace(/\.\s.*/, '.').replace(/^(\w+), /, '$1 ')) : 'offen'}</div></div>
     </div>
-    <div class="event-stats">${stats.join('')}${t.mode === 'manual' && !t.active && !t.cancelled ? `<span class="stat-note">${t.fillOpenLabel ? `Für Gäste ab ${esc(t.fillOpenLabel)}` : 'Öffnung für Gäste noch nicht festgelegt'}</span>` : ''}${occ && t.detailAt ? `<span class="stat-note">Stand ${new Date(ms(t.detailAt)).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr${t.active ? '' : ` · für Gäste ab ${esc(t.fillOpenLabel || '')}`}</span>` : ''}</div>
+    <div class="event-stats">${stats.join('')}${occ && t.detailAt ? `<span class="stat-note">Stand ${new Date(ms(t.detailAt)).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr</span>` : ''}</div>
     ${parts}
     <div class="event-action">${action}</div>
   </article>`;
