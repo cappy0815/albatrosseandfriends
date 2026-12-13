@@ -7,6 +7,7 @@
 #     albatrosse_sp_email: deine@adresse.de
 #     albatrosse_sp_password: "dein Passwort"
 #     albatrosse_sp_ics: "Link des SpielerPlus-Kalender-Abos"
+#     albatrosse_sp_team: "Albatrosse"   (optional: Teil des Teamnamens auf der Teamauswahl)
 # Team-Prüfung: Der Kalender-Link gehört fest zum Team ALBATROSSE Neuss. Das Skript
 # gibt nur Termine weiter, deren SpielerPlus-ID auch in diesem Kalender steht. Ist in
 # SpielerPlus gerade eine andere Mannschaft aktiv, meldet es einen Fehler.
@@ -24,7 +25,7 @@ import time
 import urllib.parse
 import urllib.request
 
-VERSION = "0.3"
+VERSION = "0.4"
 TEAM_ID = os.environ.get("SP_TEAM_ID", "172961")  # ALBATROSSE Neuss
 BASE = os.environ.get("SP_BASE", "https://www.spielerplus.de")
 SECRETS = os.environ.get("SP_SECRETS", "/config/secrets.yaml")
@@ -122,47 +123,37 @@ def login(c, email, password):
     if "/site/login" in path:
         raise SPError("Anmeldung abgelehnt (Zugangsdaten prüfen)")
     if "select-team" in path:
-        select_team(c, url, page)
-        return "angemeldet, Team gewählt"
-    return "angemeldet"
+        return url, page
+    return None
 
 
-def select_team(c, url, page):
-    """Auf der Seite select-team das Team TEAM_ID wählen (Link, data-Attribut oder Formular)."""
-    # 1) Links / data-Attribute, die die Team-ID enthalten
-    for m in re.finditer(r'(?:href|data-href|data-url)\s*=\s*"([^"]*)"', page, re.I):
-        target = html.unescape(m.group(1))
-        if re.search(r"(?<!\d)" + TEAM_ID + r"(?!\d)", target) and not target.startswith(("javascript:", "#")):
-            _, u2, _ = c.req(urllib.parse.urljoin(url, target), referer=url)
-            if "select-team" in urllib.parse.urlparse(u2).path:
-                raise SPError("Teamauswahl über Link hat nicht geklappt")
-            return
-    # 2) Formular mit der Team-ID (verstecktes Feld oder Knopf)
-    for fm in re.finditer(r"<form\b[^>]*>.*?</form>", page, re.S | re.I):
-        form = fm.group(0)
-        if not re.search(r"(?<!\d)" + TEAM_ID + r"(?!\d)", form):
+ASSET_RE = re.compile(r"^/(assets|delivery)/|\.(css|js|png|ico|svg|jpg|webp|woff2?)(\?|$)", re.I)
+
+
+def team_candidates(page, url, team_name):
+    """Links auf der Teamauswahl, die zum Team passen könnten (ID im Link oder Name im Linktext)."""
+    by_id, by_name, others = [], [], []
+    for m in re.finditer(r"<a\b([^>]*)>(.*?)</a>", page, re.S | re.I):
+        href = attr(m.group(1), "href") or attr(m.group(1), "data-href") or attr(m.group(1), "data-url")
+        if not href or href.startswith(("javascript:", "#", "mailto:")):
             continue
-        ftag = re.match(r"<form\b[^>]*>", form, re.I).group(0)
-        action = attr(ftag, "action") or url
-        data = {}
-        for inp in re.findall(r"<input\b[^>]*>", form, re.I):
-            n = attr(inp, "name")
-            if n and (attr(inp, "type") or "text").lower() in ("hidden", "text"):
-                data[n] = attr(inp, "value") or ""
-        for b in re.findall(r"<button\b[^>]*>", form, re.I):
-            if TEAM_ID in b and attr(b, "name"):
-                data[attr(b, "name")] = attr(b, "value") or ""
-        _, u2, _ = c.req(urllib.parse.urljoin(url, action), data, referer=url)
-        if "select-team" in urllib.parse.urlparse(u2).path:
-            raise SPError("Teamauswahl über Formular hat nicht geklappt")
-        return
-    # 3) Nichts gefunden: Aufbau der Seite melden (nur Pfade/Knöpfe, keine Zugangsdaten)
-    links = sorted({urllib.parse.urlparse(html.unescape(h)).path + ("?" + urllib.parse.urlparse(html.unescape(h)).query if urllib.parse.urlparse(html.unescape(h)).query else "")
-                    for h in re.findall(r'href\s*=\s*"([^"#]+)"', page)})[:25]
-    onclicks = [text(o)[:80] for o in re.findall(r'onclick\s*=\s*"([^"]*)"', page)][:10]
-    forms = [attr(f, "action") for f in re.findall(r"<form\b[^>]*>", page, re.I)][:5]
-    raise SPError("Team " + TEAM_ID + " auf der Teamauswahl nicht gefunden. Links: " + ", ".join(links)
-                  + " | onclick: " + " ; ".join(onclicks) + " | Formulare: " + ", ".join(str(f) for f in forms))
+        path = urllib.parse.urlparse(href).path
+        if ASSET_RE.search(href):
+            continue
+        label = text(m.group(2))[:50]
+        full = urllib.parse.urljoin(url, href)
+        if re.search(r"(?<!\d)" + TEAM_ID + r"(?!\d)", href):
+            by_id.append(full)
+        elif team_name and team_name.lower() in label.lower():
+            by_name.append(full)
+        else:
+            others.append(f"{path}{'?' + urllib.parse.urlparse(href).query if urllib.parse.urlparse(href).query else ''} [{label}]")
+    seen, cands = set(), []
+    for u in by_id + by_name:
+        if u not in seen:
+            seen.add(u)
+            cands.append(u)
+    return cands, others
 
 
 def text(s):
@@ -244,11 +235,33 @@ def run():
             raise SPError("albatrosse_sp_email / _password / _ics fehlen in secrets.yaml")
         c = Client()
         uids = team_uids(c, sec["albatrosse_sp_ics"])
-        res["login"] = login(c, sec["albatrosse_sp_email"], sec["albatrosse_sp_password"])
-        st, url, page = c.req("/events")
-        if "/site/login" in urllib.parse.urlparse(url).path:
-            raise SPError("nach dem Login wieder auf der Login-Seite")
-        evs = parse_events(page)
+        sel = login(c, sec["albatrosse_sp_email"], sec["albatrosse_sp_password"])
+        res["login"] = "angemeldet"
+        evs = None
+        if sel:
+            # Teamauswahl: Kandidaten nacheinander probieren, bis die Termine zum Kalender passen
+            sel_url, sel_page = sel
+            cands, others = team_candidates(sel_page, sel_url, sec.get("albatrosse_sp_team", "Albatrosse"))
+            tried = 0
+            for cand in cands[:6]:
+                tried += 1
+                c.req(cand, referer=sel_url)
+                _, url, page = c.req("/events")
+                if "select-team" in urllib.parse.urlparse(url).path or "/site/login" in urllib.parse.urlparse(url).path:
+                    continue
+                cand_evs = parse_events(page)
+                if any(f'{e["type"]}.{e["id"]}' in uids for e in cand_evs):
+                    evs = cand_evs
+                    res["login"] = f"angemeldet, Team gewählt (Versuch {tried})"
+                    break
+                c.req(sel_url)  # zurück zur Teamauswahl
+            if evs is None:
+                raise SPError(f"Team nicht gefunden ({tried} passende Links probiert). Links der Teamauswahl: " + " , ".join(others[:40]))
+        else:
+            st, url, page = c.req("/events")
+            if "/site/login" in urllib.parse.urlparse(url).path:
+                raise SPError("nach dem Login wieder auf der Login-Seite")
+            evs = parse_events(page)
         res["events_found"] = len(evs)
         candidates = [e for e in evs if e["type"] in ("training", "event")]
         wanted = [e for e in candidates if f'{e["type"]}.{e["id"]}' in uids]
