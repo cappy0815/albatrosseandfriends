@@ -59,3 +59,12 @@ if (process.env.SP_ICS_URL) {
   const x2 = await db.doc('trainings/x2600001').get();
   ok(x2.get('fillCustom') === true && x2.get('active') === true, `Zusatzzeit aktiv: ${x2.get('fillOpenLabel')}`);
 }
+
+// Profil ohne Konto (in der Firebase-Konsole gelöscht) wird aufgeräumt
+{
+  const ghost = await mk('geist@test.de', 'Gerd Geist');
+  await db.doc(`registrations/m20261215_${ghost}`).set({ trainingId: 'm20261215', uid: ghost, name: 'Gerd Geist', status: 'waiting', createdAt: Timestamp.fromMillis(Date.now() - 1000) });
+  await auth.deleteUser(ghost);
+  ok(await run() === 0, 'Lauf (Konto gelöscht)');
+  ok(!(await db.doc(`users/${ghost}`).get()).exists && !(await db.doc(`registrations/m20261215_${ghost}`).get()).exists, 'Profil und Meldung des gelöschten Kontos entfernt');
+}

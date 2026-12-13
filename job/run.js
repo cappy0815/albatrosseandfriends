@@ -80,15 +80,7 @@ async function processUserActions(db, regsAll) {
         await getAuth().updateUser(uid, { disabled: action === 'disable' });
         await doc.ref.update({ disabled: action === 'disable', adminAction: FieldValue.delete() });
       } else if (action === 'delete') {
-        for (const r of regsAll.filter((x) => x.uid === uid)) {
-          if (r.status === 'in') {
-            await db.doc(`registrations/${r.id}`).update({ status: 'cancel', cancelledBy: 'admin', notify: false });
-            r.status = 'cancel'; r.cancelledBy = 'admin'; r.notify = false;
-          } else if (r.status !== 'cancel') {
-            await db.doc(`registrations/${r.id}`).delete();
-            r.status = 'deleted';
-          }
-        }
+        await removeUserData(db, uid, regsAll);
         await getAuth().deleteUser(uid).catch((e) => { if (e.code !== 'auth/user-not-found') throw e; });
         await doc.ref.delete();
       }
@@ -98,20 +90,44 @@ async function processUserActions(db, regsAll) {
   }
 }
 
-/** E-Mail-Bestätigungsstatus aus Firebase Auth ins Profil übernehmen (für den Admin-Bereich). */
-async function syncVerified(db) {
+/** Meldungen eines gelöschten Kontos aufräumen: "dabei" -> austragen (SpielerPlus), sonst löschen. */
+async function removeUserData(db, uid, regsAll) {
+  for (const r of regsAll.filter((x) => x.uid === uid)) {
+    if (r.status === 'in') {
+      await db.doc(`registrations/${r.id}`).update({ status: 'cancel', cancelledBy: 'admin', notify: false });
+      r.status = 'cancel'; r.cancelledBy = 'admin'; r.notify = false;
+    } else if (r.status !== 'cancel' && r.status !== 'deleted') {
+      await db.doc(`registrations/${r.id}`).delete();
+      r.status = 'deleted';
+    }
+  }
+}
+
+/**
+ * Abgleich mit Firebase Auth: E-Mail-Bestätigung ins Profil übernehmen und Profile
+ * löschen, deren Konto es nicht mehr gibt (z. B. in der Firebase-Konsole gelöscht).
+ */
+async function syncUsers(db, regsAll) {
   if (DRY) return;
   const docs = (await db.collection('users').get()).docs;
   const byId = new Map(docs.map((d) => [d.id, d]));
+  const authIds = new Set();
   let token;
   do {
     const res = await getAuth().listUsers(1000, token);
     for (const u of res.users) {
+      authIds.add(u.uid);
       const d = byId.get(u.uid);
       if (d && d.get('emailVerified') !== u.emailVerified) await d.ref.update({ emailVerified: u.emailVerified });
     }
     token = res.pageToken;
   } while (token);
+  for (const d of docs) {
+    if (authIds.has(d.id)) continue;
+    log(`Profil ${d.get('name') || d.id}: Konto existiert nicht mehr, wird gelöscht`);
+    await removeUserData(db, d.id, regsAll);
+    await d.ref.delete();
+  }
 }
 
 // ---------------------------------------------------------------- Haupt
@@ -128,7 +144,7 @@ async function main() {
   const regsAll = regSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
 
   await processUserActions(db, regsAll);
-  await syncVerified(db).catch((e) => log(`Bestätigungsstatus: ${e.message}`));
+  await syncUsers(db, regsAll).catch((e) => log(`Benutzerabgleich: ${e.message}`));
 
   const stored = (await db.collection('trainings').get()).docs.map((d) => ({ id: d.id, ...d.data() }));
 
