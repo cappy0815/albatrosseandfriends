@@ -78,7 +78,7 @@ function fromStored(stored, nowN) {
     })
     .filter((t) => t.startN > nowN)
     .sort((a, b) => a.startN - b.startN)
-    .slice(0, 2);
+    .slice(0, 6);
 }
 
 async function runManual(ctx) {
@@ -89,8 +89,11 @@ async function runManual(ctx) {
   if (ctx.icsUrl) {
     try {
       const text = await (ctx.fetchIcs || ICS.fetchIcs)(ctx.icsUrl);
+      const team = ICS.calendarTeam(text);
+      const wantTeam = String(settings.spTeamId || '172961'); // ALBATROSSE Neuss
+      if (team.id !== wantTeam) throw new Error(`Kalender gehört zu Team ${team.id || '?'} (${team.name}), erwartet ${wantTeam}`);
       const items = ICS.trainingsFromIcs(text, nowN, (ms) => T.nowNaive(new Date(ms)));
-      list = fromIcsList(items, 2);
+      list = fromIcsList(items, 6);
       source = 'kalender';
       log(`SpielerPlus-Kalender: ${items.length} kommende Trainings, nächstes ${list[0] ? T.fmtNaive(list[0].startN) : '–'}`);
     } catch (e) {
@@ -100,7 +103,7 @@ async function runManual(ctx) {
       source = 'gespeichert';
     }
   } else {
-    list = nextTrainings(nowN, settings, 2).map((t) => ({ ...t, start: settings.trainingStart, end: settings.trainingEnd }));
+    list = nextTrainings(nowN, settings, 4).map((t) => ({ ...t, start: settings.trainingStart, end: settings.trainingEnd }));
     source = 'einstellungen';
   }
   const ids = new Set(list.map((t) => t.id));

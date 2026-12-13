@@ -6,6 +6,10 @@
 # Liest die SpielerPlus-Zugangsdaten aus /config/secrets.yaml:
 #     albatrosse_sp_email: deine@adresse.de
 #     albatrosse_sp_password: "dein Passwort"
+#     albatrosse_sp_ics: "Link des SpielerPlus-Kalender-Abos"
+# Team-Prüfung: Der Kalender-Link gehört fest zum Team ALBATROSSE Neuss. Das Skript
+# gibt nur Termine weiter, deren SpielerPlus-ID auch in diesem Kalender steht. Ist in
+# SpielerPlus gerade eine andere Mannschaft aktiv, meldet es einen Fehler.
 # Gibt eine JSON-Zeile aus (nur Zahlen, keine Namen). Ändert NICHTS in SpielerPlus.
 #
 # Test von Hand (Terminal-Add-on):  python3 /config/scripts/albatrosse_sp.py --pretty
@@ -20,7 +24,8 @@ import time
 import urllib.parse
 import urllib.request
 
-VERSION = "0.1"
+VERSION = "0.2"
+TEAM_ID = os.environ.get("SP_TEAM_ID", "172961")  # ALBATROSSE Neuss
 BASE = os.environ.get("SP_BASE", "https://www.spielerplus.de")
 SECRETS = os.environ.get("SP_SECRETS", "/config/secrets.yaml")
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -181,20 +186,36 @@ def parse_participation(page):
     }
 
 
+def team_uids(c, url):
+    """UIDs (z. B. training.79849569) aus dem Kalender-Abo; prüft das Team."""
+    st, _, ics = c.req(url)
+    if "BEGIN:VCALENDAR" not in ics:
+        raise SPError("Kalender-Abo nicht lesbar")
+    m = re.search(r"^X-WR-RELCALID:team\.(\d+)\.", ics, re.M)
+    if not m or m.group(1) != TEAM_ID:
+        raise SPError(f"Kalender gehört nicht zum Team {TEAM_ID} (gefunden: {m.group(1) if m else '?'})")
+    return set(re.findall(r"^UID:([a-z]+\.\d+)\s*$", ics, re.M))
+
+
 def run():
     res = {"version": VERSION, "time": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "ok": False}
     try:
         sec = read_secrets(SECRETS)
-        if not sec.get("albatrosse_sp_email") or not sec.get("albatrosse_sp_password"):
-            raise SPError("albatrosse_sp_email / albatrosse_sp_password fehlen in secrets.yaml")
+        if not sec.get("albatrosse_sp_email") or not sec.get("albatrosse_sp_password") or not sec.get("albatrosse_sp_ics"):
+            raise SPError("albatrosse_sp_email / _password / _ics fehlen in secrets.yaml")
         c = Client()
+        uids = team_uids(c, sec["albatrosse_sp_ics"])
         res["login"] = login(c, sec["albatrosse_sp_email"], sec["albatrosse_sp_password"])
         st, url, page = c.req("/events")
         if "/site/login" in urllib.parse.urlparse(url).path:
             raise SPError("nach dem Login wieder auf der Login-Seite")
         evs = parse_events(page)
         res["events_found"] = len(evs)
-        wanted = [e for e in evs if e["type"] in ("training", "event")]
+        candidates = [e for e in evs if e["type"] in ("training", "event")]
+        wanted = [e for e in candidates if f'{e["type"]}.{e["id"]}' in uids]
+        res["team_check"] = f"{len(wanted)} von {len(candidates)} Terminen gehören zum Team {TEAM_ID}"
+        if candidates and not wanted:
+            raise SPError(f"Falsche Mannschaft aktiv? Keiner der {len(candidates)} Termine gehört zum Team {TEAM_ID}")
         for e in wanted[:MAX_DETAILS]:
             try:
                 _, _, p = c.req(e["url"])

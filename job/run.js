@@ -23,7 +23,7 @@ const L = require('./logic');
 const { SpielerPlus } = require('./spielerplus');
 const { createMailer } = require('./mail');
 const { runManual } = require('./manual');
-const { mailNewWaiting } = require('./notify');
+const { mailNewWaiting, mailNewUsers } = require('./notify');
 
 const DRY = process.env.DRY_RUN === '1';
 const FORCE = process.env.FORCE === '1';
@@ -133,14 +133,18 @@ async function main() {
   const stored = (await db.collection('trainings').get()).docs.map((d) => ({ id: d.id, ...d.data() }));
 
   const adminEmails = [];
+  const adminUids = new Set();
   for (const a of (await db.collection('admins').get()).docs) {
+    adminUids.add(a.id);
     const e = await getEmail(a.id);
     if (e) adminEmails.push(e);
   }
+  const userMailErrors = await mailNewUsers({ db, mail, adminEmails, adminUids, DRY, FieldValue, log })
+    .catch((e) => { log(`Neue Gäste: ${e.message}`); return 1; });
 
   if (settings.mode !== 'auto') {
     log(`Halbautomatischer Modus (ohne SpielerPlus), ${adminEmails.length} Admin(s)`);
-    const errors = await runManual({
+    const errors = userMailErrors + await runManual({
       db, settings, regsAll, stored, nowN, mail, log, DRY, ts, naiveToUtc, getEmail, FieldValue, adminEmails,
       icsUrl: (process.env.SP_ICS_URL || '').trim() || null,
     });

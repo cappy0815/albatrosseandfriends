@@ -64,6 +64,14 @@ function trainingsFromIcs(text, nowN, utcToNaive) {
     .sort((a, b) => a.startN - b.startN);
 }
 
+/** Team-Kennung des Kalenders (X-WR-RELCALID "team.<id>.spielerplus.de") und Name. */
+function calendarTeam(text) {
+  const t = String(text).replace(/\r\n/g, '\n');
+  const id = /^X-WR-RELCALID:team\.(\d+)\./m.exec(t);
+  const name = /^X-WR-CALNAME:(.*)$/m.exec(t);
+  return { id: id ? id[1] : null, name: name ? name[1].trim() : '' };
+}
+
 async function fetchIcs(url) {
   if (url.startsWith('file:')) return require('fs').readFileSync(new URL(url), 'utf8'); // nur für Tests
   const res = await fetch(url, { headers: { 'User-Agent': 'AlbatrosseFriends/1.4 (Kalender-Abo)' }, signal: AbortSignal.timeout(20000) });
@@ -74,4 +82,4 @@ async function fetchIcs(url) {
   return body;
 }
 
-module.exports = { parseIcs, trainingsFromIcs, fetchIcs, kindOf };
+module.exports = { parseIcs, trainingsFromIcs, fetchIcs, kindOf, calendarTeam };

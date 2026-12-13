@@ -173,6 +173,7 @@ function viewAuth() {
         <div class="err" id="r-err"></div>
         <button class="btn btn-primary btn-block" type="submit">Registrieren</button>
       </form>
+      <p class="hint mailnote">📧 <b>Hinweis zu E-Mails:</b> Unsere Mails landen manchmal im Spam-Ordner oder kommen bei manchen Anbietern gar nicht an. Bitte auch im Spam nachsehen. Maßgeblich ist immer der Stand hier auf der Seite.</p>
       <p><button class="linkbtn" data-auth="login">Schon registriert? Einloggen</button></p>
     </section>`;
   }
@@ -184,6 +185,7 @@ function viewAuth() {
         <div class="err" id="p-err"></div>
         <button class="btn btn-primary btn-block" type="submit">Link zum Zurücksetzen senden</button>
       </form>
+      <p class="hint mailnote">📧 <b>Hinweis zu E-Mails:</b> Unsere Mails landen manchmal im Spam-Ordner oder kommen bei manchen Anbietern gar nicht an. Bitte auch im Spam nachsehen. Kommt nichts an, melde dich beim Trainerteam.</p>
       <p><button class="linkbtn" data-auth="login">Zurück zum Login</button></p>
     </section>`;
   }
@@ -216,7 +218,7 @@ function viewCompleteProfile() {
 
 function viewVerifyBanner() {
   return `<div class="banner warn">
-    <b>Bitte bestätige deine E-Mail-Adresse.</b> Wir haben dir einen Link an <b>${esc(S.user.email)}</b> geschickt (auch im Spam-Ordner nachsehen). Erst danach kannst du dich für Trainings eintragen.
+    <b>Bitte bestätige deine E-Mail-Adresse.</b> Wir haben dir einen Link an <b>${esc(S.user.email)}</b> geschickt (auch im Spam-Ordner nachsehen; bei manchen Anbietern kommt die Mail leider gar nicht an – dann bitte beim Trainerteam melden). Erst danach kannst du dich für Trainings eintragen.
     <div class="actions">
       <button class="btn btn-small btn-dark" id="b-verified">Ich habe bestätigt</button>
       <button class="btn btn-small btn-ghost" id="b-resend">Mail erneut senden</button>
@@ -228,8 +230,11 @@ function viewTermine() {
   const s = S.settings;
   let html = `<div class="banner info">Gäste rücken ab <b>${WT[s.fillDay]} ${esc(s.fillTime)} Uhr</b> in Anmeldereihenfolge auf freie Feldplätze nach. Meldeschluss für Mitglieder: ${WT[s.memberCloseDay]} ${esc(s.memberCloseTime)} Uhr.</div>`;
   if (!list.length) return `${html}<p class="empty">Zurzeit ist kein Training in SpielerPlus eingetragen.</p>`;
-  // Es geht immer nur um das nächste Training
-  return `${html}<div class="section-label">Nächstes Training</div>${eventCard(list[0])}`;
+  // Gäste sehen das nächste Training (plus Termine, auf die sie schon gemeldet sind), Admins alle
+  html += `<div class="section-label">Nächster Termin</div>${eventCard(list[0])}`;
+  const more = S.isAdmin ? list.slice(1) : list.slice(1).filter((t) => myReg(t.id));
+  if (more.length) html += `<div class="section-label">${S.isAdmin ? 'Weitere Termine' : 'Deine weiteren Meldungen'}</div>${more.map(eventCard).join('')}`;
+  return html;
 }
 
 function eventCard(t) {
@@ -346,6 +351,7 @@ function viewHilfe() {
       <li>Die Mitglieder können sich bis <b>${WT[s.memberCloseDay]} ${esc(s.memberCloseTime)} Uhr</b> melden. Ab <b>${WT[s.fillDay]} ${esc(s.fillTime)} Uhr</b> rücken Gäste in Reihenfolge der Warteliste auf die freien Feldplätze nach (insgesamt ${s.fieldPlayers} Feldspieler).</li>
       <li>Wird bis zum Training noch ein Platz frei, rückt automatisch der nächste Gast nach. Die Prüfung läuft alle 15 Minuten.</li>
       <li>Rückst du nach, bekommst du eine E-Mail und wirst in die Teilnehmerliste bei SpielerPlus eingetragen (mit dem Zusatz „${esc(s.suffix)}“).</li>
+      <li>E-Mails landen manchmal im Spam-Ordner oder kommen bei manchen Anbietern nicht an. Bitte auch im Spam nachsehen. Maßgeblich ist immer der Stand hier auf der Seite.</li>
       <li>Kannst du doch nicht, trag dich bitte aus, damit der Nächste nachrücken kann.</li>
     </ol>
     <p>Torhüter werden nicht über diese Seite angemeldet.</p>
@@ -399,6 +405,13 @@ function viewAdmin() {
         <button class="btn btn-dark btn-block" data-gs="${esc(t.id)}">Speichern</button>
         ${t.kind === 'extra' && !t.fillAt ? '<p class="hint">Zusatztermin: Gäste rücken erst nach, wenn du hier einen Zeitpunkt einträgst.</p>' : ''}
         <label class="check"><input type="checkbox" data-cx="${esc(t.id)}" ${t.cancelled ? 'checked' : ''}> <span>Termin fällt aus</span></label>
+        ${(() => {
+          const taken = new Set(regs.map((r) => r.uid));
+          const free = S.users.filter((u) => !taken.has(u.id) && !u.disabled && u.name);
+          return free.length ? `<div class="row2" style="align-items:end">
+            <div class="field"><label for="ad-${esc(t.id)}">Gast auf die Warteliste setzen</label><select id="ad-${esc(t.id)}"><option value="">– Gast wählen –</option>${free.map((u) => `<option value="${esc(u.id)}">${esc(u.name)} (${esc(u.email)})</option>`).join('')}</select></div>
+            <div class="field"><button class="btn btn-dark btn-block" data-aadd="${esc(t.id)}">Hinzufügen</button></div></div>` : '';
+        })()}
         ${ins.length ? `<p class="hint">In SpielerPlus eintragen: <b>${ins.map((r) => esc(r.spName || r.name)).join(', ')}</b>
           <button class="btn btn-small btn-ghost" data-copy="${esc(ins.map((r) => r.spName || r.name).join('\n'))}">Namen kopieren</button></p>` : ''}`;
     }
@@ -509,7 +522,17 @@ function bind() {
       await setDoc(doc(db, 'registrations', `${tid}_${S.user.uid}`), {
         trainingId: tid, uid: S.user.uid, name: S.profile.name, status: 'waiting', createdAt: serverTimestamp(),
       });
-    }, 'Du stehst auf der Warteliste.');
+    }, 'Du stehst auf der Warteliste. Eine Bestätigung kommt per E-Mail (ggf. im Spam nachsehen).');
+  }));
+
+  document.querySelectorAll('[data-aadd]').forEach((b) => b.addEventListener('click', () => {
+    const tid = b.dataset.aadd;
+    const uid = document.getElementById(`ad-${tid}`)?.value;
+    const u = S.users.find((x) => x.id === uid);
+    if (!u) { toast('Bitte zuerst einen Gast wählen.'); return; }
+    run(() => setDoc(doc(db, 'registrations', `${tid}_${uid}`), {
+      trainingId: tid, uid, name: u.name, status: 'waiting', createdAt: serverTimestamp(), addedBy: 'admin',
+    }), `${u.name} steht auf der Warteliste.`);
   }));
 
   document.querySelectorAll('[data-leave]').forEach((b) => b.addEventListener('click', () => {

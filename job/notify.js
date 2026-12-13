@@ -15,9 +15,9 @@ async function mailNewWaiting({ regs, termin, fillLabel, mail, getEmail, adminEm
     const pos = i + 1;
     if (nowMs - created <= MAX_AGE_MS) {
       const email = await getEmail(r.uid);
-      await mail.warteliste(email, r.name, termin, pos, fillLabel).catch((e) => { errors++; log(`Mailfehler Gast: ${e.message}`); });
+      await mail.warteliste(email, r.name, termin, pos, fillLabel, r.addedBy === 'admin').catch((e) => { errors++; log(`Mailfehler Gast: ${e.message}`); });
       for (const to of adminEmails) {
-        await mail.neueMeldung(to, r.name, email, termin, pos).catch((e) => { errors++; log(`Mailfehler Admin: ${e.message}`); });
+        await mail.neueMeldung(to, r.name, email, termin, pos, r.addedBy === 'admin').catch((e) => { errors++; log(`Mailfehler Admin: ${e.message}`); });
       }
       log(`${r.name}: Wartelisten-Mail (Platz ${pos})`);
     }
@@ -27,4 +27,23 @@ async function mailNewWaiting({ regs, termin, fillLabel, mail, getEmail, adminEm
   return errors;
 }
 
-module.exports = { mailNewWaiting };
+/** Admins informieren, wenn sich ein neuer Gast registriert hat (einmal pro Konto). */
+async function mailNewUsers({ db, mail, adminEmails, adminUids, DRY, FieldValue, log, nowMs = Date.now() }) {
+  const snap = await db.collection('users').get();
+  let errors = 0;
+  for (const d of snap.docs) {
+    const u = d.data();
+    if (u.adminNotifiedAt || adminUids.has(d.id)) continue;
+    const created = u.createdAt && u.createdAt.toMillis ? u.createdAt.toMillis() : nowMs;
+    if (nowMs - created <= MAX_AGE_MS) {
+      for (const to of adminEmails) {
+        await mail.neuerGast(to, u.name || '?', u.email || '').catch((e) => { errors++; log(`Mailfehler Admin: ${e.message}`); });
+      }
+      log(`Neuer Gast registriert: ${u.name || d.id}`);
+    }
+    if (!DRY) await d.ref.update({ adminNotifiedAt: FieldValue.serverTimestamp() });
+  }
+  return errors;
+}
+
+module.exports = { mailNewWaiting, mailNewUsers };

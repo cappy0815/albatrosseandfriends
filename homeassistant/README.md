@@ -11,7 +11,11 @@ und schreibt noch nichts zur Webseite.
    ```yaml
    albatrosse_sp_email: deine@adresse.de
    albatrosse_sp_password: "dein Passwort"
+   albatrosse_sp_ics: "Link des SpielerPlus-Kalender-Abos"
    ```
+   Der Kalender-Link dient der Team-Prüfung: Es werden nur Termine weitergegeben, die auch im
+   Kalender der ALBATROSSE Neuss (Team 172961) stehen. Ist in SpielerPlus eine andere Mannschaft
+   aktiv, meldet das Skript einen Fehler.
 3. In `configuration.yaml` (an einen vorhandenen `command_line:`-Block anhängen, falls es schon einen gibt):
    ```yaml
    command_line:
@@ -22,7 +26,7 @@ und schreibt noch nichts zur Webseite.
          command_timeout: 90
          scan_interval: 900
          value_template: "{{ 'ok' if value_json.ok else 'Fehler' }}"
-         json_attributes: [version, time, login, events_found, events, error]
+         json_attributes: [version, time, login, events_found, team_check, events, error]
    ```
 4. Konfiguration prüfen, dann „Command Line“-Entitäten neu laden oder HA neu starten.
 5. Ergebnis: `sensor.albatrosse_spielerplus` (Zustand `ok`/`Fehler`, Details in den Attributen).

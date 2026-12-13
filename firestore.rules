@@ -72,15 +72,26 @@ service cloud.firestore {
       // Gäste sehen nur ihre eigene Meldung; Reihenfolge/Anzahl stehen ohne Namen im Training
       allow read: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
 
-      allow create: if verified()
-        && rid == request.resource.data.trainingId + '_' + request.auth.uid
-        && request.resource.data.keys().hasOnly(['trainingId', 'uid', 'name', 'status', 'createdAt'])
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.status == 'waiting'
-        && request.resource.data.createdAt == request.time
-        && exists(/databases/$(database)/documents/trainings/$(request.resource.data.trainingId))
-        && request.time < get(/databases/$(database)/documents/trainings/$(request.resource.data.trainingId)).data.startAt
-        && request.resource.data.name == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.name;
+      function trainingOpen(tid) {
+        return exists(/databases/$(database)/documents/trainings/$(tid))
+          && request.time < get(/databases/$(database)/documents/trainings/$(tid)).data.startAt;
+      }
+      function newWaiting() {
+        return request.resource.data.status == 'waiting'
+          && request.resource.data.createdAt == request.time
+          && rid == request.resource.data.trainingId + '_' + request.resource.data.uid
+          && trainingOpen(request.resource.data.trainingId)
+          && request.resource.data.name == get(/databases/$(database)/documents/users/$(request.resource.data.uid)).data.name;
+      }
+      // Gast trägt sich selbst ein – oder ein Admin setzt einen registrierten Gast auf die Warteliste
+      allow create: if newWaiting() && (
+          (verified()
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.keys().hasOnly(['trainingId', 'uid', 'name', 'status', 'createdAt']))
+          || (isAdmin()
+            && request.resource.data.addedBy == 'admin'
+            && request.resource.data.keys().hasOnly(['trainingId', 'uid', 'name', 'status', 'createdAt', 'addedBy']))
+        );
 
       // Wartend oder "entfernt": löschen (Gast selbst oder Admin)
       allow delete: if signedIn()

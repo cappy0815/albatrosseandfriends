@@ -9,6 +9,7 @@ await env.withSecurityRulesDisabled(async (c) => {
   await setDoc(doc(d, 'trainings/T0'), { startAt: past });
   await setDoc(doc(d, 'users/gast'), { name: 'Gerd Gast', email: 'g@x.de' });
   await setDoc(doc(d, 'users/other'), { name: 'Otto Other', email: 'o@x.de' });
+  await setDoc(doc(d, 'users/nina'), { name: 'Nina Neu', email: 'nina@x.de' });
   await setDoc(doc(d, 'admins/boss'), {});
   await setDoc(doc(d, 'registrations/T1_other'), { trainingId: 'T1', uid: 'other', name: 'Otto Other', status: 'in', createdAt: past });
   await setDoc(doc(d, 'meta/job'), { ok: true });
@@ -46,6 +47,13 @@ await t('Falscher Status', assertFails(setDoc(doc(gast, 'registrations/T1_gast')
 await t('Falscher Name', assertFails(setDoc(doc(gast, 'registrations/T1_gast'), reg({ name: 'Fake' }))));
 await t('Eigene Zeit statt Serverzeit', assertFails(setDoc(doc(gast, 'registrations/T1_gast'), reg({ createdAt: past }))));
 await t('Vergangenes Training', assertFails(setDoc(doc(gast, 'registrations/T0_gast'), reg({ trainingId: 'T0' }))));
+await t('Gast: anderen Gast eintragen verboten', assertFails(setDoc(doc(gast, 'registrations/T1_nina'), reg({ uid: 'nina', name: 'Nina Neu' }))));
+await t('Gast: addedBy setzen verboten', assertFails(setDoc(doc(gast, 'registrations/T1_gast'), reg({ addedBy: 'admin' }))));
+await t('Admin: ohne addedBy verboten', assertFails(setDoc(doc(boss, 'registrations/T1_nina'), reg({ uid: 'nina', name: 'Nina Neu' }))));
+await t('Admin: falscher Name verboten', assertFails(setDoc(doc(boss, 'registrations/T1_nina'), reg({ uid: 'nina', name: 'Falsch', addedBy: 'admin' }))));
+await t('Admin: vergangener Termin verboten', assertFails(setDoc(doc(boss, 'registrations/T0_nina'), reg({ trainingId: 'T0', uid: 'nina', name: 'Nina Neu', addedBy: 'admin' }))));
+await t('Admin: falsche ID verboten', assertFails(setDoc(doc(boss, 'registrations/T1_xyz'), reg({ uid: 'nina', name: 'Nina Neu', addedBy: 'admin' }))));
+await t('Admin: Gast auf Warteliste setzen', assertSucceeds(setDoc(doc(boss, 'registrations/T1_nina'), reg({ uid: 'nina', name: 'Nina Neu', addedBy: 'admin' }))));
 await t('Eintragen ok', assertSucceeds(setDoc(doc(gast, 'registrations/T1_gast'), reg())));
 await t('Fremde Meldung nicht austragen', assertFails(updateDoc(doc(gast, 'registrations/T1_other'), { status: 'cancel', cancelledBy: 'self', notify: false })));
 await t('Fremde Meldung nicht löschen', assertFails(deleteDoc(doc(gast, 'registrations/T1_other'))));
