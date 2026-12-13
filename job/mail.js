@@ -29,7 +29,7 @@ function createMailer({ user, pass, fromName = 'ALBATROSSE & Friends', dry = fal
       `Hallo,\n\nbitte in SpielerPlus beim Training am ${termin} nachtragen:\n\n${lines.map((l) => `• ${l}`).join('\n')}\n\n(„Gastspieler hinzufügen“ bzw. beim Gast auf „Löschen“)${footer}`),
     warteliste: (to, name, termin, pos, fillLabel, byAdmin = false) => send(to,
       `Warteliste: ${termin}`,
-      `Hallo ${name},\n\n${byAdmin ? 'das Trainerteam hat dich auf die Warteliste gesetzt.' : 'danke für deine Anmeldung!'} Für den Termin am ${termin} stehst du auf der Warteliste, aktuell auf Platz ${pos}.\n\n${fillLabel ? `Gäste rücken ab ${fillLabel} in Anmeldereihenfolge nach, sobald Plätze frei sind.` : 'Wann Gäste nachrücken, steht noch nicht fest.'} Wenn du dabei bist, bekommst du eine weitere Mail.\n\nFalls du doch nicht kannst, trag dich bitte auf der Seite wieder aus.${footer}`),
+      `Hallo ${name},\n\n${byAdmin ? `Du stehst auf der Warteliste für die Albatrosse am ${termin}, aktuell auf Platz ${pos}.` : `danke für deine Anmeldung! Für den Termin am ${termin} stehst du auf der Warteliste, aktuell auf Platz ${pos}.`}\n\n${fillLabel ? `Gäste rücken ab ${fillLabel} in Anmeldereihenfolge nach, sobald Plätze frei sind.` : 'Wann Gäste nachrücken, steht noch nicht fest.'} Wenn du dabei bist, bekommst du eine weitere Mail.\n\nFalls du doch nicht kannst, trag dich bitte auf der Seite wieder aus.${footer}`),
     neueMeldung: (to, name, email, termin, pos, byAdmin = false) => send(to,
       `Neue Gast-Anmeldung: ${name} (${termin})`,
       `Hallo,\n\n${name}${email ? ` (${email})` : ''} ${byAdmin ? 'wurde von einem Admin' : 'hat sich'} für den Termin am ${termin} eingetragen und steht auf der Warteliste auf Platz ${pos}.${footer}`),
